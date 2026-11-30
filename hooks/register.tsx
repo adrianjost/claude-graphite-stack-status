@@ -816,8 +816,12 @@ async function buildRows($: Engine, cwd: string, branch: string): Promise<Built 
     (name, i, all) => all.indexOf(name) === i,
   )
 
-  const childrenOf = (name: string) =>
+  const directChildren = (name: string) =>
     (JSON.parse(meta.get(name)?.children ?? '[]') as string[]).filter(child => meta.has(child))
+  const depthOf = (name: string, seen = new Set<string>()): number =>
+    seen.has(name) ? 0 : 1 + Math.max(0, ...directChildren(name).map(child => depthOf(child, new Set(seen).add(name))))
+  // the longest chain continues the parent's lane; dead ends branch out to the right
+  const childrenOf = (name: string) => directChildren(name).sort((a, b) => depthOf(b) - depthOf(a))
   const rows: StackRow[] = []
   let columns = 1
   const layout = (name: string, col: number, open: number[], openOwners: string[], parent?: string) => {

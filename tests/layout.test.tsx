@@ -111,6 +111,22 @@ describe('band layout', () => {
     await ui.unmount()
   })
 
+  test('the longest chain continues the lane and a dead end branches out to its right', async ($, on) => {
+    const world = clone(STACK)
+    world.branches.unshift({ name: 'adrian/dead-end', parent: 'adrian/shared-story-intro', added: 1, removed: 0 })
+    const { draw } = await start($, on, world)
+    const { ui, tree } = await draw()
+    expect(stackRows(tree).map(r => String((r.children?.[0] as Node).props?.alt ?? ''))).toEqual([
+      'adrian/parents-questions on adrian/parents-gate',
+      'adrian/parents-gate on adrian/shared-story-intro',
+      'adrian/dead-end on adrian/shared-story-intro',
+      'adrian/shared-story-intro on main',
+      'main',
+    ])
+    expect(alignmentProblems(tree)).toEqual([])
+    await ui.unmount()
+  })
+
   test('a stack whose PR gets unlinked from the session leaves the band', async ($, on) => {
     const world = clone(STACK)
     world.branches.push({ name: 'adrian/side-fix', parent: 'main', added: 3, removed: 1 })
