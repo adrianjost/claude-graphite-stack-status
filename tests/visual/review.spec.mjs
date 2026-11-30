@@ -476,3 +476,16 @@ test('a lost connection shows a big alert', async ({ page }) => {
   await expect(page.locator('#offline-alert')).toBeVisible({ timeout: 10_000 })
   await expect(page).toHaveScreenshot('offline-alert.png')
 })
+
+test('hidden lines unfold 20 at a time, and all at once from the file header', async ({ page }) => {
+  await open(page, { state: 'untracked', repo: 'plain', branch: 'adrian/quick-fix' })
+  const file = page.locator('section.file[data-file="src/long.ts"]')
+  const code = file.locator('table.diff')
+  await file.getByRole('button', { name: 'Expand 20 lines up' }).click()
+  await expect(code).toContainText('item27 = 27')
+  await expect(code).not.toContainText('item26 = 26')
+  await expect(file.getByRole('button', { name: 'Expand 20 lines down' })).toHaveCount(0)
+  await file.getByRole('button', { name: 'Expand all lines' }).click()
+  await expect(code).toContainText('item1 = 1')
+  await expect(code).toContainText('item60 = 60')
+})

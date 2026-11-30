@@ -950,12 +950,27 @@ tr.hunk td {
 }
 
 tr.hunk td.expand {
-  text-align: center;
-  cursor: pointer;
-  color: var(--accent);
+  padding: 0;
 }
 
-tr.hunk td.expand:hover {
+tr.hunk td.expand button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+tr.hunk td.expand button:not(:only-child) {
+  height: 16px;
+}
+
+tr.hunk td.expand button:hover {
   background: color-mix(in srgb, var(--accent) 25%, var(--hunk));
 }
 

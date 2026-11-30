@@ -12,6 +12,7 @@ const ICONS = {
   unfold: '<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="m8.177.677 2.896 2.896a.25.25 0 0 1-.177.427H8.75v1.25a.75.75 0 0 1-1.5 0V4H5.104a.25.25 0 0 1-.177-.427L7.823.677a.25.25 0 0 1 .354 0ZM7.25 10.75a.75.75 0 0 1 1.5 0V12h2.146a.25.25 0 0 1 .177.427l-2.896 2.896a.25.25 0 0 1-.354 0l-2.896-2.896A.25.25 0 0 1 5.104 12H7.25v-1.25Zm-5-2a.75.75 0 0 0 0-1.5h-.5a.75.75 0 0 0 0 1.5h.5ZM6 8a.75.75 0 0 1-.75.75h-.5a.75.75 0 0 1 0-1.5h.5A.75.75 0 0 1 6 8Zm2.25.75a.75.75 0 0 0 0-1.5h-.5a.75.75 0 0 0 0 1.5h.5ZM12 8a.75.75 0 0 1-.75.75h-.5a.75.75 0 0 1 0-1.5h.5A.75.75 0 0 1 12 8Zm2.25.75a.75.75 0 0 0 0-1.5h-.5a.75.75 0 0 0 0 1.5h.5Z"/></svg>',
   down: '<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M8.177 14.323a.25.25 0 0 1-.354 0l-2.896-2.896A.25.25 0 0 1 5.104 11H7.25V7.75a.75.75 0 0 1 1.5 0V11h2.146a.25.25 0 0 1 .177.427ZM2.25 5a.75.75 0 0 1 0-1.5h11.5a.75.75 0 0 1 0 1.5Z"/></svg>',
   copy: '<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M0 6.75C0 5.784.784 5 1.75 5h1.5a.75.75 0 0 1 0 1.5h-1.5a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25v-1.5a.75.75 0 0 1 1.5 0v1.5A1.75 1.75 0 0 1 9.25 16h-7.5A1.75 1.75 0 0 1 0 14.25Z"/><path d="M5 1.75C5 .784 5.784 0 6.75 0h7.5C15.216 0 16 .784 16 1.75v7.5A1.75 1.75 0 0 1 14.25 11h-7.5A1.75 1.75 0 0 1 5 9.25Zm1.75-.25a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25v-7.5a.25.25 0 0 0-.25-.25Z"/></svg>',
+  foldUp: '<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M7.823 1.677a.25.25 0 0 1 .354 0l2.896 2.896A.25.25 0 0 1 10.896 5H8.75v3.25a.75.75 0 0 1-1.5 0V5H5.104a.25.25 0 0 1-.177-.427ZM13.75 11a.75.75 0 0 1 0 1.5H2.25a.75.75 0 0 1 0-1.5Z"/></svg>',
   up: '<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M3.47 7.78a.75.75 0 0 1 0-1.06l4.25-4.25a.75.75 0 0 1 1.06 0l4.25 4.25a.751.751 0 0 1-.018 1.042.751.751 0 0 1-1.042.018L9 4.81v7.44a.75.75 0 0 1-1.5 0V4.81L4.53 7.78a.75.75 0 0 1-1.06 0Z"/></svg>',
   github: '<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg>',
   graphite: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.2 13.9 4.6v6.8L8 14.8 2.1 11.4V4.6Z"/><path d="M8 4.6 10.95 6.3v3.4L8 11.4 5.05 9.7V6.3Z" fill="currentColor" stroke="none"/></svg>',
@@ -512,7 +513,7 @@ function changesHtml(diff) {
       const rows = file.hunks
         .map(
           hunk =>
-            hunkRow(false, null, `@@ -${hunk.oldStart},${hunk.oldLines} +${hunk.newStart},${hunk.newLines} @@ ${hunk.heading}`) +
+            hunkRow(false, [], `@@ -${hunk.oldStart},${hunk.oldLines} +${hunk.newStart},${hunk.newLines} @@ ${hunk.heading}`) +
             prepareLines(numberLines(hunk), file.language)
               .map(line => `<tr class="${line.type}"><td class="ln">${line.old ?? ''}</td><td class="ln">${line.new ?? ''}</td><td class="code">${line.html ?? ''}</td></tr>`)
               .join(''),
@@ -757,10 +758,12 @@ function lineRows(file, lines, split) {
   return html
 }
 
-function hunkRow(split, expand, label, half = false) {
+const EXPAND_STEP = 20
+
+function hunkRow(split, buttons, label, half = false) {
   const numbers = split || half ? 1 : 2
-  const expandCell = expand
-    ? `<td class="expand" colspan="${numbers}" data-expand="${expand.key}" title="${esc(expand.title)}">${expand.icon}</td>`
+  const expandCell = buttons.length
+    ? `<td class="expand" colspan="${numbers}">${buttons.map(b => `<button type="button" data-expand="${b.key}" title="${esc(b.title)}" aria-label="${esc(b.title)}">${b.icon}</button>`).join('')}</td>`
     : `<td colspan="${numbers}"></td>`
   return `<tr class="hunk">${expandCell}<td class="heading" colspan="${split ? 3 : 1}">${esc(label)}</td></tr>`
 }
@@ -834,9 +837,11 @@ function fileBodyInner(file) {
     return preview || `<div class="placeholder">${file.status === 'renamed' ? 'File renamed without changes' : 'No content changes'}</div>`
   }
   const split = prefs.format === 'split' && file.status !== 'added' && file.status !== 'deleted'
-  const expanded = expansions.get(file.path) ?? { gaps: new Set(), end: false }
+  const expanded = expansions.get(file.path) ?? { gaps: new Map(), end: 0 }
   const hasText = expanded.text !== undefined
   const canExpand = file.status !== 'added' && file.status !== 'deleted'
+  const lines = n => `${n} line${n === 1 ? '' : 's'}`
+  const context = (from, to) => lineRows(file, prepareLines(contextLines(expanded.text, from, to, offset), file.language), split)
   let rows = ''
   let previousEnd = 1
   let offset = 0
@@ -845,15 +850,26 @@ function fileBodyInner(file) {
     const gapTo = hunk.newStart - 1
     const gap = gapTo - gapFrom + 1
     offset = hunk.oldStart - hunk.newStart
-    if (canExpand && gap > 0 && expanded.gaps.has(k) && hasText) {
-      rows += lineRows(file, prepareLines(contextLines(expanded.text, gapFrom, gapTo, offset), file.language), split)
+    const label = `@@ -${hunk.oldStart},${hunk.oldLines} +${hunk.newStart},${hunk.newLines} @@ ${hunk.heading}`
+    if (canExpand && gap > 0) {
+      const reveal = expanded.all ? { top: Infinity, bottom: 0 } : (expanded.gaps.get(k) ?? { top: 0, bottom: 0 })
+      const top = hasText ? Math.min(reveal.top, gap) : 0
+      const bottom = hasText ? Math.min(reveal.bottom, gap - top) : 0
+      const hidden = gap - top - bottom
+      if (top) rows += context(gapFrom, gapFrom + top - 1)
+      if (hidden) {
+        const buttons =
+          hidden > EXPAND_STEP
+            ? [
+                ...(k ? [{ key: `${k}:down`, icon: ICONS.down, title: `Expand ${EXPAND_STEP} lines down` }] : []),
+                { key: `${k}:up`, icon: ICONS.foldUp, title: `Expand ${EXPAND_STEP} lines up` },
+              ]
+            : [{ key: `${k}:all`, icon: ICONS.unfold, title: `Expand ${lines(hidden)}` }]
+        rows += hunkRow(split, buttons, label, isHalf(file))
+      }
+      if (bottom) rows += context(gapTo - bottom + 1, gapTo)
     } else {
-      rows += hunkRow(
-        split,
-        canExpand && gap > 0 ? { key: k, icon: ICONS.unfold, title: `Expand ${gap} hidden line${gap === 1 ? '' : 's'}` } : null,
-        `@@ -${hunk.oldStart},${hunk.oldLines} +${hunk.newStart},${hunk.newLines} @@ ${hunk.heading}`,
-        isHalf(file),
-      )
+      rows += hunkRow(split, [], label, isHalf(file))
     }
     rows += lineRows(file, prepareLines(numberLines(hunk), file.language), split)
     previousEnd = hunk.newStart + hunk.newLines
@@ -861,9 +877,15 @@ function fileBodyInner(file) {
   })
   if (canExpand) {
     const rest = hasText ? contextLines(expanded.text, previousEnd, Infinity, offset) : null
-    if (expanded.end && rest) rows += lineRows(file, prepareLines(rest, file.language), split)
-    else if (!rest || rest.length) {
-      rows += hunkRow(split, { key: 'end', icon: ICONS.down, title: 'Expand the rest of the file' }, rest ? `${rest.length} more line${rest.length === 1 ? '' : 's'}` : '')
+    const end = expanded.all ? Infinity : expanded.end
+    if (rest && end) rows += lineRows(file, prepareLines(rest.slice(0, end), file.language), split)
+    const hidden = rest ? Math.max(0, rest.length - end) : 0
+    if (!rest || hidden) {
+      const button =
+        !rest || hidden > EXPAND_STEP
+          ? { key: 'end', icon: ICONS.down, title: `Expand ${EXPAND_STEP} lines down` }
+          : { key: 'end:all', icon: ICONS.unfold, title: `Expand ${lines(hidden)}` }
+      rows += hunkRow(split, [button], rest ? `${hidden} more line${hidden === 1 ? '' : 's'}` : '')
     }
   }
   const cols = split
@@ -904,6 +926,7 @@ function fileCard(file) {
       <button class="btn icon invisible" data-collapse="${esc(file.path)}" title="${closed ? 'Expand' : 'Collapse'} file">${ICONS.chevron}</button>
       <span class="path" title="${esc(file.path)}">${name}</span>
       <button class="btn icon invisible" data-copy="${esc(file.path)}" title="Copy path">${ICONS.copy}</button>
+      ${file.hunks.length && !file.binary && file.status !== 'added' && file.status !== 'deleted' && !expansions.get(file.path)?.all ? `<button class="btn icon invisible" data-expand="all" title="Expand all lines">${ICONS.unfold}</button>` : ''}
       ${status ? `<span class="badge">${status}</span>` : ''}
       <span class="spacer"></span>
       <span class="stat"><span class="add">+${file.added}</span> <span class="del">−${file.removed}</span>${bars(file)}</span>
@@ -1548,9 +1571,18 @@ async function loadDiff(force = false) {
 
 async function expand(path, key) {
   if (!files.some(f => f.path === path)) return
-  const expansion = expansions.get(path) ?? { gaps: new Set(), end: false }
-  if (key === 'end') expansion.end = true
-  else if (key !== null) expansion.gaps.add(Number(key))
+  const expansion = expansions.get(path) ?? { gaps: new Map(), end: 0 }
+  if (key === 'all') expansion.all = true
+  else if (key === 'end') expansion.end += EXPAND_STEP
+  else if (key === 'end:all') expansion.end = Infinity
+  else if (key !== null) {
+    const [k, direction] = key.split(':')
+    const reveal = expansion.gaps.get(Number(k)) ?? { top: 0, bottom: 0 }
+    if (direction === 'down') reveal.top += EXPAND_STEP
+    else if (direction === 'up') reveal.bottom += EXPAND_STEP
+    else reveal.top = Infinity
+    expansion.gaps.set(Number(k), reveal)
+  }
   expansions.set(path, expansion)
   if (expansion.text === undefined) {
     const params = new URLSearchParams({ branch: selected, path, worktree: current?.includeWorktree ? '1' : '0' })

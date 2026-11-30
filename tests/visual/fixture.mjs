@@ -107,8 +107,12 @@ export function versionsRepo() {
 export function plainRepo() {
   const r = repo('plain')
   base(r)
+  r.write('src/long.ts', lines(60, 'item'))
+  r.git('add', '.')
+  r.git('commit', '-q', '-m', '✨ a long file')
   r.git('checkout', '-q', '-b', 'adrian/quick-fix')
   r.write('src/feature.ts', lines(12, 'feature').replace('feature5 = 5', 'feature5 = 55'))
+  r.write('src/long.ts', lines(60, 'item').replace('item50 = 50', 'item50 = 5000'))
   r.git('commit', '-q', '-am', '🐛 fix feature five')
   return r.dir
 }
