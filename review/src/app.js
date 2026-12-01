@@ -540,7 +540,7 @@ function answerBlock(c) {
 
 function refreshAnswer(comment) {
   if (comment.kind === 'description') renderDescriptionThreads()
-  else rerenderFile(comment.path)
+  else if (comment.kind !== 'summary') rerenderFile(comment.path)
 }
 
 async function toggleChanges(id) {
@@ -1632,8 +1632,8 @@ function commentItems(list, kind, followUps = new Map()) {
       const draft = kind === 'sent' ? followUps.get(last.id) : undefined
       html += `<div class="comment-item${kind === 'sent' ? ' sent' : ''}" data-jump="${jumps.length - 1}">
         <div class="where">${comment.kind === 'thread' ? ghBadge(comment.thread?.url) : ''}<code>${
-          comment.kind === 'description'
-            ? 'PR description'
+          comment.kind === 'description' || comment.kind === 'summary'
+            ? locationLabel(comment)
             : isFile(comment) || comment.file
               ? `${esc(comment.path)} (file)`
               : `${esc(comment.path)}:${comment.start && comment.start !== comment.line ? `${comment.start}–${comment.line}` : comment.line}`
@@ -1673,6 +1673,10 @@ function renderCommentViews() {
 function applyJump() {
   const target = pendingJump
   if (!target || target.branch !== selected) return
+  if (target.kind === 'summary') {
+    pendingJump = null
+    return
+  }
   if (target.kind === 'description') {
     pendingJump = null
     $('#description').scrollIntoView({ block: 'start' })
@@ -2011,7 +2015,8 @@ async function sendReview() {
   const pendingAll = collect('comments')
     .filter(c => c.branch === selected)
     .map(({ index, ...comment }) => comment)
-  if (!pendingAll.length && !summary) {
+  if (summary) pendingAll.unshift({ kind: 'summary', path: 'Review', side: 'new', line: 0, text: summary, base: current?.parent, branch: selected })
+  if (!pendingAll.length) {
     $('#summary').focus()
     return
   }
@@ -2034,7 +2039,6 @@ async function sendReview() {
         branch: selected,
         compareTo: current?.parent,
         includesUncommitted: !!current?.includeWorktree,
-        summary,
         comments: pendingAll,
       }),
     }))
@@ -2243,6 +2247,7 @@ function watchUnread() {
 
 function locationLabel(c) {
   if (c.kind === 'description') return 'PR description'
+  if (c.kind === 'summary') return 'Review'
   if (isFile(c) || c.file) return `${c.path} (file)`
   return `${c.path}:${c.start && c.start !== c.line ? `${c.start}–${c.line}` : c.line}`
 }
@@ -2281,7 +2286,7 @@ function conversationCard(chain, key) {
       ${status}${root.dismissedAt ? '<span class="badge">Dismissed</span>' : ''}
       <span class="spacer"></span>
       ${chain.some(hasAnswer) ? readButton(key, unread, true) : ''}
-      <button class="btn" data-jump="c${conversationJumps.length - 1}">Open in diff</button>
+      ${root.kind === 'summary' ? '' : `<button class="btn" data-jump="c${conversationJumps.length - 1}">Open in diff</button>`}
     </div>
     <div class="conversation-code" data-context="${esc(key)}"></div>
     ${msgs}${reply}

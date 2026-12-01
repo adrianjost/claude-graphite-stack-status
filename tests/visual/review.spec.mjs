@@ -392,8 +392,7 @@ test.describe('reviewing', () => {
       expect.objectContaining({
         type: 'review',
         branch: 'adrian/parents-gate',
-        summary: 'Nearly there.',
-        comments: [expect.objectContaining({ path: 'src/gate.ts', line: 1, side: 'new', text: 'Use a named constant for the age' })],
+        comments: [expect.objectContaining({ kind: 'summary', text: 'Nearly there.' }), expect.objectContaining({ path: 'src/gate.ts', line: 1, side: 'new', text: 'Use a named constant for the age' })],
       }),
     ])
   })

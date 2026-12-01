@@ -1087,7 +1087,7 @@ async function pushReview($: Engine) {
 }
 
 type ReviewComment = {
-  kind?: 'description' | 'thread' | 'file'
+  kind?: 'description' | 'thread' | 'file' | 'summary'
   file?: boolean
   thread?: { id: string; url: string }
   note?: string
@@ -1219,7 +1219,6 @@ type ReviewAction = {
   branch: string
   compareTo?: string
   includesUncommitted?: boolean
-  summary?: string
   comments: ReviewComment[]
 }
 
@@ -1259,7 +1258,9 @@ function newRef(branch: string, comment: ReviewComment) {
 
 function reviewPrompt(action: ReviewAction, rows: StackRow[]) {
   const where = (c: ReviewComment) =>
-    c.kind === 'file' || c.file
+    c.kind === 'summary'
+      ? 'the review as a whole'
+      : c.kind === 'file' || c.file
       ? `\`${c.path}\` (file)`
       : `\`${c.path}:${c.start && c.start !== c.line ? `${c.start}-${c.line}` : c.line}\`` + (c.side === 'old' ? ` (removed line${c.start && c.start !== c.line ? 's' : ''})` : '')
   const followUp = (c: ReviewComment) => {
@@ -1269,11 +1270,12 @@ function reviewPrompt(action: ReviewAction, rows: StackRow[]) {
     return { target: where(c), tail: context ? `\n   (follow-up to: "${context}")` : '' }
   }
   const mine = action.comments.filter(c => (c.branch ?? action.branch) === action.branch)
-  const comments = mine.filter(c => c.kind !== 'description')
+  const general = mine.filter(c => c.kind === 'summary')
+  const comments = mine.filter(c => c.kind !== 'description' && c.kind !== 'summary')
   const notes = mine.filter(c => c.kind === 'description')
   const pr = stackOrder(rows).find(row => row.branch === action.branch)?.pr
   const subject = layerLabel(rows, action.branch)
-  const single = mine.length === 1 && !action.summary ? mine[0] : undefined
+  const single = mine.length === 1 ? mine[0] : undefined
   const refs: string[] = []
   const withRefs = mine.some(c => !c.thread)
   const mark = (c: ReviewComment, i: number) => {
@@ -1302,7 +1304,7 @@ function reviewPrompt(action: ReviewAction, rows: StackRow[]) {
       (base ? ` vs \`${base}\`` : '') +
       (action.includesUncommitted ? ' including uncommitted changes' : '') +
       ':',
-    action.summary ? `\n${action.summary}` : '',
+    general.length ? `\n${general.map((c, i) => (follow => `${mark(c, i)}${follow ? `${follow.target}: ` : ''}${c.text}${follow?.tail ?? ''}`)(followUp(c))).join('\n')}` : '',
     notes.length
       ? `\nOn the ${pr ? 'PR description' : 'commit message (the future PR description)'}:\n${notes.map((c, i) => `${mark(c, i)}${c.text}${quoteLines(c.quote)}`).join('\n')}`
       : '',
@@ -1534,7 +1536,7 @@ async function pollReviewActions($: Engine, port: number) {
         results[action.id] = result.exitCode === 0 ? { ok: true } : { ok: false, message: (result.stderr || result.stdout).trim().split('\n')[0] }
         requestRefresh($, 'force')
       }
-      if (!handled.has(action.id) && action.type === 'review' && (action.comments.length || action.summary)) {
+      if (!handled.has(action.id) && action.type === 'review' && action.comments.length) {
         const { text, refs } = reviewPrompt(action, (await read($, snapshot)).rows)
         await storeRefs($, refs)
         await queuePrompt($, text, action.branch, refs)

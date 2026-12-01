@@ -121,27 +121,28 @@ describe('page actions', () => {
     expect(rec.calls.map(c => c.join(' '))).toContain('gh pr ready 31188 --undo')
   })
 
-  test('a review becomes one prompt with refs, and Claude’s answer reaches the page', async ($, on) => {
+  test('a review becomes one prompt with refs, and Claude’s answers to it and its lines reach the page', async ($, on) => {
     const { act, eng, last, clock } = await open($, on, REVIEW_STACK())
     await act({
       type: 'review',
       branch: 'adrian/parents-gate',
-      summary: 'Looks good, two nits.',
       comments: [
+        { id: 's', kind: 'summary', path: 'Review', line: 0, side: 'new', text: 'Looks good, two nits. Ready to merge?' },
         { id: 'a', path: 'src/feature.ts', line: 3, side: 'new', text: 'Rename this', code: 'const x = 1' },
         { id: 'b', path: 'src/feature.ts', start: 5, line: 7, side: 'old', text: 'Why was this removed?' },
       ],
     })
     const prompt = eng.prompts.at(-1) ?? ''
     expect(prompt).toContain('Review feedback on PR #31188 (stack layer 2/3)')
-    expect(prompt).toContain('[c1] `src/feature.ts:3`: Rename this')
+    expect(prompt).toContain('[c1] Looks good, two nits. Ready to merge?')
+    expect(prompt).toContain('[c2] `src/feature.ts:3`: Rename this')
     expect(prompt).toContain('   > const x = 1')
-    expect(prompt).toContain('[c2] `src/feature.ts:5-7` (removed lines): Why was this removed?')
+    expect(prompt).toContain('[c3] `src/feature.ts:5-7` (removed lines): Why was this removed?')
     expect(prompt).toContain('mcp__graphite-stack__review_reply')
 
-    await $.tool.call({ tool: 'mcp__graphite-stack__review_reply', fixed: ['c1'], replies: [{ ref: 'c2', text: 'It was unused.' }] } as never)
+    await $.tool.call({ tool: 'mcp__graphite-stack__review_reply', fixed: ['c2'], replies: [{ ref: 'c1', text: 'Yes, once CI is green.' }, { ref: 'c3', text: 'It was unused.' }] } as never)
     await clock.advance(1_000)
-    expect(last().replies).toMatchObject({ a: { status: 'fixed' }, b: { status: 'replied', text: 'It was unused.' } })
+    expect(last().replies).toMatchObject({ s: { status: 'replied', text: 'Yes, once CI is green.' }, a: { status: 'fixed' }, b: { status: 'replied', text: 'It was unused.' } })
   })
 
   test('a GitHub thread sent from the page asks Claude to resolve it', async ($, on) => {
