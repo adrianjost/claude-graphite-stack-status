@@ -24,6 +24,8 @@ export type FakePr = {
   reviewDecision?: 'APPROVED' | 'CHANGES_REQUESTED' | 'REVIEW_REQUIRED' | null
   reviewers?: string[]
   approvedBy?: string[]
+  // reviewers whose newest review is a plain comment, after any approval
+  commentedBy?: string[]
   labels?: { name: string; color: string; description?: string }[]
   ci?: 'pass' | 'fail' | 'pending' | 'none'
   openThreads?: number
@@ -77,7 +79,11 @@ function prNode(world: World, branch: string) {
       bodyHTML: `<p>${pr.title}</p>`,
       labels: { nodes: (pr.labels ?? []).map(l => ({ ...l, description: l.description ?? null })) },
       reviewRequests: { totalCount: (pr.reviewers ?? []).length, nodes: (pr.reviewers ?? []).map(login => ({ requestedReviewer: { login } })) },
-      latestReviews: { totalCount: (pr.approvedBy ?? []).length, nodes: (pr.approvedBy ?? []).map(login => ({ state: 'APPROVED', author: { login } })) },
+      latestReviews: {
+        totalCount: (pr.approvedBy ?? []).length,
+        nodes: (pr.approvedBy ?? []).map(login => ({ state: pr.commentedBy?.includes(login) ? 'COMMENTED' : 'APPROVED', author: { login } })),
+      },
+      latestOpinionatedReviews: { nodes: (pr.approvedBy ?? []).map(login => ({ state: 'APPROVED', author: { login } })) },
       reviewThreads: { nodes: threads },
       commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { nodes: checks } } } }] },
     },

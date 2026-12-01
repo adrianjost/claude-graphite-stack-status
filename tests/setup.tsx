@@ -22,6 +22,7 @@ export const STACK: World = {
       title: '✨ Ask the shared story intro',
       reviewDecision: 'APPROVED',
       approvedBy: ['finn'],
+      commentedBy: ['finn'],
       labels: [{ name: 'ready', color: '0e8a16', description: 'Ready to merge' }],
     },
     'adrian/parents-gate': {

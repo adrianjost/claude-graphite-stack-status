@@ -72,6 +72,7 @@ type GqlPr = {
   labels: { nodes: { name: string; color: string; description: string | null }[] }
   reviewRequests: { totalCount: number; nodes: { requestedReviewer: { login?: string; name?: string } | null }[] }
   latestReviews: { totalCount: number; nodes: { state: string; author: { login: string } | null }[] }
+  latestOpinionatedReviews: { nodes: { state: string; author: { login: string } | null }[] }
   reviewThreads: { nodes: { id: string; isResolved: boolean; isOutdated: boolean; comments: { totalCount: number; nodes: { id: string; updatedAt: string }[] } }[] }
   commits: { nodes: { commit: { statusCheckRollup: { contexts: { nodes: GqlCheck[] } } | null } }[] }
 }
@@ -79,7 +80,7 @@ type GqlPr = {
 const PR_FIELDS =
   'number title url state isDraft headRefOid reviewDecision body bodyHTML labels(first:20){nodes{name color description}} ' +
   'reviewRequests(first:20){totalCount nodes{requestedReviewer{... on User{login} ... on Bot{login} ... on Mannequin{login} ... on Team{name}}}} ' +
-  'latestReviews(first:20){totalCount nodes{state author{login}}} reviewThreads(first:100){nodes{id isResolved isOutdated comments(last:1){totalCount nodes{id updatedAt}}}} ' +
+  'latestReviews(first:20){totalCount nodes{state author{login}}} latestOpinionatedReviews(first:20){nodes{state author{login}}} reviewThreads(first:100){nodes{id isResolved isOutdated comments(last:1){totalCount nodes{id updatedAt}}}} ' +
   'commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){nodes{__typename ' +
   '... on CheckRun{name status conclusion detailsUrl startedAt checkSuite{workflowRun{workflow{name}}}} ' +
   '... on StatusContext{context state targetUrl}}}}}}}'
@@ -528,7 +529,8 @@ function toPrInfo(pr: GqlPr): PrInfo {
     body: pr.body,
     bodyHtml: pr.bodyHTML,
     reviewers: [
-      ...pr.latestReviews.nodes.flatMap(r => (r.author ? [{ name: r.author.login, state: r.state }] : [])),
+      // an approval stays visible when the reviewer comments afterwards
+      ...[...pr.latestOpinionatedReviews.nodes, ...pr.latestReviews.nodes].flatMap(r => (r.author ? [{ name: r.author.login, state: r.state }] : [])),
       ...pr.reviewRequests.nodes.flatMap(r => {
         const name = r.requestedReviewer?.login ?? r.requestedReviewer?.name
         return name ? [{ name, state: 'REQUESTED' }] : []
@@ -1129,6 +1131,7 @@ async function loadReviewers($: Engine, number: number, query = ''): Promise<Act
     'query=query($owner:String!,$name:String!,$number:Int!,$search:String){repository(owner:$owner,name:$name){' +
       'pullRequest(number:$number){author{login} suggestedReviewers{isAuthor reviewer{login name avatarUrl(size:40)}} ' +
       'reviewRequests(first:50){nodes{requestedReviewer{... on User{login name avatarUrl(size:40)}}}} ' +
+      'latestOpinionatedReviews(first:50){nodes{state author{login ... on User{name avatarUrl(size:40)}}}} ' +
       'latestReviews(first:50){nodes{state author{login ... on User{name avatarUrl(size:40)}}}}} ' +
       'assignableUsers(first:100,query:$search){nodes{login name avatarUrl(size:40)}}}}',
   ])
@@ -1142,8 +1145,8 @@ async function loadReviewers($: Engine, number: number, query = ''): Promise<Act
     author,
     suggestions: strip(pr.suggestedReviewers.filter((s: { isAuthor: boolean }) => !s.isAuthor).map((s: { reviewer: Person }) => s.reviewer)),
     requested: strip(pr.reviewRequests.nodes.map((n: { requestedReviewer: Person | null }) => n.requestedReviewer)),
-    reviewed: pr.latestReviews.nodes
-      .filter((n: { author: Person | null }) => n.author)
+    reviewed: [...pr.latestOpinionatedReviews.nodes, ...pr.latestReviews.nodes]
+      .filter((n: { author: Person | null }, i: number, all: { author: Person | null }[]) => n.author && all.findIndex(o => o.author?.login === n.author!.login) === i)
       .map((n: { state: string; author: Person }) => ({ ...n.author, state: n.state })),
     users: strip(repository.assignableUsers.nodes),
   }
