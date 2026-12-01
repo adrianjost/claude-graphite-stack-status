@@ -1899,13 +1899,6 @@ td.ln[data-line]:has(+ td.code:hover) {
   color: var(--warn);
 }
 
-.stranded .comment,
-.stranded .composer,
-.file-comments .comment,
-.file-comments .composer {
-  max-width: none;
-}
-
 .file-composer {
   position: absolute;
   top: 52px;
