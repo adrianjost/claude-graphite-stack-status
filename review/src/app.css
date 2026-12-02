@@ -1659,11 +1659,21 @@ td.ln[data-line]:has(+ td.code:hover) {
   color: var(--warn);
 }
 
+/* sticks right under the sticky file header, so it moves with the header, not the code */
 .file-composer {
-  position: absolute;
-  top: 52px;
-  right: 8px;
+  position: sticky;
+  top: calc(var(--header-height, 0px) + 44px);
   z-index: 4;
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-start;
+  height: 0;
+  padding-right: 8px;
+}
+
+.file-composer > .composer {
+  flex: none;
+  margin-top: 8px;
   width: min(560px, calc(100% - 16px));
 }
 
