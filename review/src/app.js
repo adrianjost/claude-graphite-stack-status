@@ -1717,10 +1717,11 @@ function openComposer(target) {
   const touched = new Set([target.path])
   composers = composers.filter(c => {
     const keep = (c.text ?? '').trim() && !sameBox(c, target)
+  const open = composers.find(c => sameBox(c, target))
     if (!keep) touched.add(c.path)
     return keep
   })
-  const box = { path: target.path, ...(file ? { kind: 'file' } : { side: target.side, start, line: target.line }), text: target.text ?? existing?.text ?? '', existing: !!existing, ...(target.replyTo ? { replyTo: target.replyTo } : {}) }
+  const box = { path: target.path, ...(file ? { kind: 'file' } : { side: target.side, start, line: target.line }), text: target.text ?? open?.text ?? existing?.text ?? '', existing: !!existing, ...(target.replyTo ? { replyTo: target.replyTo } : {}) }
   composers.push(box)
   touched.forEach(rerenderFile)
   const area = document.querySelector(`.composer[data-box="${CSS.escape(boxKey(box))}"] textarea`)

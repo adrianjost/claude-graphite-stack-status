@@ -408,6 +408,18 @@ test.describe('reviewing', () => {
     expect(await width('.file-comments')).toBe(body)
     expect(await width('.file-body > table')).toBeCloseTo(body / 2, 0)
   })
+  test('clicking the same line again keeps the text being written', async ({ page }) => {
+    await open(page)
+    const line = page.locator('#diff section.file[data-file="src/gate.ts"] td.ln[data-side="new"][data-line="1"]')
+    await line.click()
+    await page.locator('.composer textarea').fill('Half-written thought')
+    await line.click()
+    await expect(page.locator('.composer textarea')).toHaveValue('Half-written thought')
+    await line.hover()
+    await line.locator('.add-comment').click()
+    await expect(page.locator('.composer textarea')).toHaveValue('Half-written thought')
+  })
+
 
   test('GitHub threads show on their lines', async ({ page }) => {
     await open(page)
