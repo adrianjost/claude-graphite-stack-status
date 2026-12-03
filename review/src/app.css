@@ -1066,9 +1066,20 @@ table:not(.split) tr.thread > td {
 
 .comment-item .where {
   display: flex;
-  justify-content: space-between;
+  align-items: baseline;
   gap: 8px;
   font-size: 11px;
+}
+
+.comment-item .where > code {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.comment-item .where > :not(code) {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .comment-item code {
