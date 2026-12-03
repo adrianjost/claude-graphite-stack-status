@@ -501,15 +501,17 @@ function answerBadge(c) {
   return status ? `<span class="badge answered">${status === 'fixed' ? 'Addressed' : 'Reply'}</span>` : ''
 }
 
+const closedChanges = new Set()
+
 function changesHtml(diff) {
   const list = parseFiles(diff)
   if (!list.length) return '<div class="placeholder">No file changes.</div>'
   return list
     .slice(0, 20)
     .map(file => {
-      const head = `<div class="changes-file"><span class="path">${pathHtml(file.path)}</span><span class="stat"><span class="add">+${file.added}</span> <span class="del">−${file.removed}</span></span></div>`
-      if (file.binary) return `${head}<div class="placeholder">Binary file not shown</div>`
-      if (file.isHeavy) return `${head}<div class="placeholder">Large diff not shown</div>`
+      const head = `<details class="changes-block" data-changes-file="${esc(file.path)}" open><summary class="changes-file">${ICONS.chevron}<span class="path">${pathHtml(file.path)}</span><span class="stat"><span class="add">+${file.added}</span> <span class="del">−${file.removed}</span></span></summary>`
+      if (file.binary) return `${head}<div class="placeholder">Binary file not shown</div></details>`
+      if (file.isHeavy) return `${head}<div class="placeholder">Large diff not shown</div></details>`
       const rows = file.hunks
         .map(
           hunk =>
@@ -519,7 +521,7 @@ function changesHtml(diff) {
               .join(''),
         )
         .join('')
-      return `${head}<table class="diff unified"><colgroup><col class="num"><col class="num"><col></colgroup><tbody>${rows}</tbody></table>`
+      return `${head}<table class="diff unified"><colgroup><col class="num"><col class="num"><col></colgroup><tbody>${rows}</tbody></table></details>`
     })
     .join('')
 }
@@ -1435,7 +1437,8 @@ function renderHeader() {
   const totals = files.reduce((sum, f) => ({ added: sum.added + f.added, removed: sum.removed + f.removed }), { added: 0, removed: 0 })
   const order = stackRows()
   const index = order.findIndex(r => r.branch === selected)
-  const allClosed = files.length > 0 && files.every(isCollapsed)
+  const changePaths = shownChangePaths()
+  const allClosed = changePaths ? changePaths.length > 0 && changePaths.every(p => closedChanges.has(p)) : files.length > 0 && files.every(isCollapsed)
   $('#header').innerHTML = `
     ${
       pr
@@ -1714,10 +1717,10 @@ function openComposer(target) {
   const existing = comments.find(c => c.kind !== 'thread' && sameBox(c, target))
   const file = isFile(target)
   const start = target.start ?? existing?.start ?? target.line
+  const open = composers.find(c => sameBox(c, target))
   const touched = new Set([target.path])
   composers = composers.filter(c => {
     const keep = (c.text ?? '').trim() && !sameBox(c, target)
-  const open = composers.find(c => sameBox(c, target))
     if (!keep) touched.add(c.path)
     return keep
   })
@@ -2814,7 +2817,13 @@ document.addEventListener('click', event => {
   if (d.act === 'save') saveComposer(composerFor(el))
   if (d.act === 'cancel') closeComposer(composerFor(el))
   if (d.act === 'suggest') insertSuggestion(composerFor(el), el.closest('.composer')?.querySelector('textarea'))
-  if (d.act === 'collapse-all') {
+  if (d.act === 'collapse-all' && shownChangePaths()) {
+    const paths = shownChangePaths()
+    const close = !paths.every(p => closedChanges.has(p))
+    for (const path of paths) close ? closedChanges.add(path) : closedChanges.delete(path)
+    syncChanges()
+    renderHeader()
+  } else if (d.act === 'collapse-all') {
     const allClosed = files.every(isCollapsed)
     collapsed = new Set(allClosed ? files.filter(isViewed).map(f => `open:${f.path}`) : files.map(f => f.path))
     renderAll()
@@ -2989,6 +2998,20 @@ function flushState() {
   const threadsChanged = JSON.stringify(selectedRow()?.pr?.threads) !== threadsWere
   loadDiff(restarted).then(() => threadsChanged && !restarted && renderAll())
 }
+
+// change views come from cached HTML, so collapsed files are re-applied whenever they are drawn
+const shownChangePaths = () => (commitView || versionView ? [...document.querySelectorAll('#commit-view [data-changes-file]')].map(d => d.dataset.changesFile) : null)
+const syncChanges = () => document.querySelectorAll('[data-changes-file]').forEach(d => (d.open = !closedChanges.has(d.dataset.changesFile)))
+new MutationObserver(syncChanges).observe(document.body, { childList: true, subtree: true })
+document.addEventListener('click', event => {
+  const block = event.target.closest('summary.changes-file')?.parentElement
+  if (!block) return
+  event.preventDefault()
+  const path = block.dataset.changesFile
+  if (!closedChanges.delete(path)) closedChanges.add(path)
+  syncChanges()
+  renderHeader()
+})
 
 document.addEventListener('focusin', event => {
   const readEl = event.target.closest?.('[data-read-key]')

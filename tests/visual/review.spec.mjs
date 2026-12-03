@@ -110,6 +110,17 @@ test.describe('looks', () => {
     await expect(page.locator('#commit-view del, #commit-view .changes-body')).not.toContainText('feature9')
     await shot(page, 'versions')
     await page.keyboard.press('Escape')
+    await page.locator('#commit-view .changes-file').click()
+    await expect(page.locator('#commit-view table.diff')).toBeHidden()
+    await page.getByRole('radio', { name: 'Unified' }).click()
+    await expect(page.locator('#commit-view table.diff')).toBeHidden()
+    await page.locator('#commit-view .changes-file').click()
+    await expect(page.locator('#commit-view table.diff')).toBeVisible()
+    await page.locator('[data-act="collapse-all"]').click()
+    await expect(page.locator('#commit-view table.diff')).toBeHidden()
+    await expect(page.locator('[data-act="collapse-all"]')).toHaveText('Expand all')
+    await page.locator('[data-act="collapse-all"]').click()
+    await expect(page.locator('#commit-view table.diff')).toBeVisible()
     await expect(page.locator('.version-popover')).toHaveCount(0)
     await page.locator('[data-act="versions"]').click()
     await page.locator('label.to:has([value="2"])').click({ position: { x: 4, y: 4 } })
@@ -397,17 +408,6 @@ test.describe('reviewing', () => {
     ])
   })
 
-  test('a long file comment on an added file spans the file and leaves the code its half', async ({ page }) => {
-    await open(page)
-    const file = page.locator('#diff section.file.half.new-side').first()
-    await file.locator('[data-file-comment]').click({ force: true })
-    await page.locator('.composer textarea').fill('Why the move to a new file? '.repeat(30))
-    await page.locator('.composer [data-act="save"]').click()
-    const width = sel => file.locator(sel).first().evaluate(el => el.getBoundingClientRect().width)
-    const body = await width('.file-body')
-    expect(await width('.file-comments')).toBe(body)
-    expect(await width('.file-body > table')).toBeCloseTo(body / 2, 0)
-  })
   test('clicking the same line again keeps the text being written', async ({ page }) => {
     await open(page)
     const line = page.locator('#diff section.file[data-file="src/gate.ts"] td.ln[data-side="new"][data-line="1"]')
@@ -420,6 +420,17 @@ test.describe('reviewing', () => {
     await expect(page.locator('.composer textarea')).toHaveValue('Half-written thought')
   })
 
+  test('a long file comment on an added file spans the file and leaves the code its half', async ({ page }) => {
+    await open(page)
+    const file = page.locator('#diff section.file.half.new-side').first()
+    await file.locator('[data-file-comment]').click({ force: true })
+    await page.locator('.composer textarea').fill('Why the move to a new file? '.repeat(30))
+    await page.locator('.composer [data-act="save"]').click()
+    const width = sel => file.locator(sel).first().evaluate(el => el.getBoundingClientRect().width)
+    const body = await width('.file-body')
+    expect(await width('.file-comments')).toBe(body)
+    expect(await width('.file-body > table')).toBeCloseTo(body / 2, 0)
+  })
 
   test('GitHub threads show on their lines', async ({ page }) => {
     await open(page)

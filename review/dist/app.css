@@ -2094,6 +2094,24 @@ a.badge.gh:hover {
   border-bottom: 1px solid var(--border-muted);
 }
 
+.changes-file {
+  cursor: pointer;
+  list-style: none;
+}
+
+.changes-file::-webkit-details-marker {
+  display: none;
+}
+
+.changes-file svg {
+  flex: none;
+  transition: transform 0.15s;
+}
+
+.changes-block:not([open]) > .changes-file svg {
+  transform: rotate(-90deg);
+}
+
 .changes-file .path {
   flex: 1;
   min-width: 0;
