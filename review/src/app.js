@@ -2822,7 +2822,6 @@ document.addEventListener('click', event => {
     const close = !paths.every(p => closedChanges.has(p))
     for (const path of paths) close ? closedChanges.add(path) : closedChanges.delete(path)
     syncChanges()
-    renderHeader()
   } else if (d.act === 'collapse-all') {
     const allClosed = files.every(isCollapsed)
     collapsed = new Set(allClosed ? files.filter(isViewed).map(f => `open:${f.path}`) : files.map(f => f.path))
@@ -3001,7 +3000,13 @@ function flushState() {
 
 // change views come from cached HTML, so collapsed files are re-applied whenever they are drawn
 const shownChangePaths = () => (commitView || versionView ? [...document.querySelectorAll('#commit-view [data-changes-file]')].map(d => d.dataset.changesFile) : null)
-const syncChanges = () => document.querySelectorAll('[data-changes-file]').forEach(d => (d.open = !closedChanges.has(d.dataset.changesFile)))
+function syncChanges() {
+  document.querySelectorAll('[data-changes-file]').forEach(d => (d.open = !closedChanges.has(d.dataset.changesFile)))
+  const paths = shownChangePaths()
+  const button = document.querySelector('[data-act="collapse-all"]')
+  const label = paths?.length && paths.every(p => closedChanges.has(p)) ? 'Expand all' : 'Collapse all'
+  if (paths && button && button.textContent !== label) button.textContent = label
+}
 new MutationObserver(syncChanges).observe(document.body, { childList: true, subtree: true })
 document.addEventListener('click', event => {
   const block = event.target.closest('summary.changes-file')?.parentElement
@@ -3010,7 +3015,6 @@ document.addEventListener('click', event => {
   const path = block.dataset.changesFile
   if (!closedChanges.delete(path)) closedChanges.add(path)
   syncChanges()
-  renderHeader()
 })
 
 document.addEventListener('focusin', event => {
