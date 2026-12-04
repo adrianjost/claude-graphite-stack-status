@@ -617,10 +617,20 @@ function threadCard(thread) {
     }${thread.resolved ? '<span class="badge sent">Resolved</span>' : ''}${!thread.resolved && wasSent && !inReview ? '<span class="badge sent">Sent to Claude</span>' : ''}${answered ? answerBadge(answered) : ''}${
       inReview ? '<span class="badge pending">In review</span>' : ''
     }<span>${esc(timeAgo(Date.parse(first?.createdAt)))}</span><span>on ${rangeLabel({ kind: thread.file ? 'file' : undefined, start: thread.start, line: threadLine(thread) })}</span><span class="spacer"></span><span class="head-actions">${buttons}</span></div>
-    ${shown ? `<div class="gh-thread">${replies}</div>` : ''}
-    ${noteBox(thread, inReview)}
+    ${shown ? `<div class="gh-thread">${replies}${localNotes(thread)}</div>` : ''}
     ${answered ? answerBlock(answered) : ''}
+    ${noteBox(thread, inReview)}
     ${error ? `<div class="thread-error">${esc(error)}</div>` : ''}</div>`
+}
+
+function localNotes(thread) {
+  return sent
+    .filter(c => c.thread?.id === thread.id && c.note)
+    .map(
+      c =>
+        `<div class="gh-comment local-note"><div class="gh-reply-head"><strong>You</strong><span class="badge local" title="Only Claude saw this, it is not on GitHub">Only sent to Claude</span><span>${esc(timeAgo(c.sentAt))}</span></div><div class="markdown">${esc(c.note)}</div></div>`,
+    )
+    .join('')
 }
 
 function suggestionsHtml(html, path) {

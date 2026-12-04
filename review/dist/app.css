@@ -2016,6 +2016,21 @@ a.badge.gh:hover {
   border-top: 1px solid var(--border-muted);
 }
 
+.gh-comment.local-note {
+  margin: 4px 12px 12px;
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+  background: var(--canvas);
+}
+
+.gh-comment.local-note .markdown {
+  white-space: pre-wrap;
+}
+
+.badge.local {
+  border-style: dashed;
+}
+
 .gh-reply-head {
   display: flex;
   align-items: center;
