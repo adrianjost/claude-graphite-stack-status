@@ -356,6 +356,16 @@ test.describe('conversations', () => {
     await api(server.base, '/state', { ...state, replies: { 3: { ref: 'c3', status: 'reply', text: 'Yes, first name only.' } } })
     await expect(page.locator('#conversations .conversation').first()).toContainText('Yes, first name only.')
     await expect(page.locator('#conversations .conversation').first()).not.toHaveClass(/folded/)
+
+    // the same fold works on the diff, by clicking the conversation's header
+    await page.locator('[data-view="diff"]').click()
+    const thread = page.locator('#diff .comment.thread', { hasText: 'Why these numbers?' })
+    await expect(thread).not.toHaveClass(/folded/)
+    await thread.locator('.comment-head').first().click()
+    await expect(thread).toHaveClass(/folded/)
+    await expect(thread.getByText('Product asked for ten times the old values.')).toBeHidden()
+    await thread.locator('.comment-head').first().click()
+    await expect(thread).not.toHaveClass(/folded/)
   })
 
   test('mark as read and unread by hand', async ({ page }) => {

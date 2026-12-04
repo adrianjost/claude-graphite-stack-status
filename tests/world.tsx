@@ -172,7 +172,13 @@ export function answer(world: World, argv: readonly string[]) {
   if (cmd === 'gh') {
     if (rest[0] === 'api' && rest[1] === 'graphql') {
       if (world.githubDown) return fail('error connecting to api.github.com')
-      return graphql(world, rest.find(a => a.startsWith('query='))?.slice(6) ?? '')
+      const query = rest.find(a => a.startsWith('query='))?.slice(6) ?? ''
+      if (query.includes('addPullRequestReviewThreadReply')) {
+        const body = rest.find(a => a.startsWith('body='))?.slice(5) ?? ''
+        const comment = { id: 'R1', updatedAt: '2026-01-02T00:00:00Z', createdAt: '2026-01-02T00:00:00Z', url: 'https://github.com/acme/app/pull/1#discussion_rR1', body, bodyHTML: `<p>${body}</p>`, author: { login: 'adrian', avatarUrl: '' } }
+        return ok(JSON.stringify({ data: { addPullRequestReviewThreadReply: { comment } } }))
+      }
+      return graphql(world, query)
     }
     if (rest[0] === 'api') return fail('not found', 1)
     return ok()

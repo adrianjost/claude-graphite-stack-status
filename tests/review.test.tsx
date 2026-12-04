@@ -76,6 +76,15 @@ describe('state sent to the review page', () => {
 })
 
 describe('page actions', () => {
+
+  test('a reply to a GitHub thread is posted and shows in the thread', async ($, on) => {
+    const { act, last, rec } = await open($, on, REVIEW_STACK())
+    const threads = () => last().rows.find(r => r.branch === 'adrian/parents-gate')!.pr!.threads as { id: string; comments: { body: string }[] }[]
+    const result = await act({ type: 'thread-reply', threadId: threads()[0]!.id, body: '@albert sorry for the ping' })
+    expect(result).toMatchObject({ ok: true })
+    expect(rec.calls.some(c => c.includes('body=@albert sorry for the ping'))).toBe(true)
+    expect(threads()[0]!.comments.map(c => c.body)).toEqual(['Could this be simpler? (1)', '@albert sorry for the ping'])
+  })
   test('push hands Claude a push prompt for that branch', async ($, on) => {
     const { act, eng } = await open($, on, REVIEW_STACK())
     expect(await act({ type: 'push-branch', branch: 'adrian/shared-story-intro' })).toMatchObject({ ok: true })

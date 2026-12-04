@@ -1017,7 +1017,7 @@ tr.thread > td {
 }
 
 .comment {
-  max-width: 720px;
+  max-width: 800px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--bg);
@@ -1066,7 +1066,7 @@ tr.thread > td {
 }
 
 .composer {
-  max-width: 720px;
+  max-width: 800px;
   border: 1px solid var(--accent);
   border-radius: 8px;
   background: var(--bg);
@@ -1496,6 +1496,19 @@ main {
   font-size: 10px;
   color: #fff;
   background: var(--muted);
+}
+
+.reviewer .rerequest {
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.reviewer .rerequest:hover {
+  color: var(--accent);
 }
 
 .reviewer.approved i {
@@ -1956,6 +1969,11 @@ a.badge.gh:hover {
   background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
+.comment.gh .head-actions {
+  display: inline-flex;
+  margin-left: auto;
+}
+
 .comment.gh .comment-head .avatar {
   width: 20px;
   height: 20px;
@@ -2217,7 +2235,7 @@ a.badge.gh:hover {
 
 .reply-field input {
   width: 100%;
-  max-width: 720px;
+  max-width: 800px;
   box-sizing: border-box;
   padding: 5px 10px;
   border: 1px solid var(--border);
@@ -2430,6 +2448,28 @@ body.conversations-view #commits-section {
 
 .conversation.folded > :not(.conversation-head) {
   display: none;
+}
+
+.comment.thread > .msg:first-child > .comment-head {
+  cursor: pointer;
+  user-select: none;
+}
+
+.comment.thread.folded .chevron {
+  transform: rotate(-90deg);
+}
+
+.comment.thread.folded > :not(:first-child),
+.comment.thread.folded > .msg:first-child > :not(.comment-head, .comment-body) {
+  display: none;
+}
+
+.comment.thread.folded .comment-body {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  overflow: hidden;
+  color: var(--muted);
 }
 
 .commit[data-commit],

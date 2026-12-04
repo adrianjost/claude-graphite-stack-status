@@ -485,15 +485,16 @@ function sentThread(chain) {
   const outdated = !isFile(root) && codeAt(root) !== (root.code ?? '')
   const key = `${selected}|${root.id}`
   const unread = chain.some(isUnread)
+  const folded = isFolded(chain, key)
   const msgs = chain
     .map(
-      c => `<div class="msg"><div class="comment-head">${c === root && unread ? '<span class="unread-dot" title="New answer from Claude"></span>' : ''}<strong>You</strong>${refTag(c)}<span class="badge sent">Sent to Claude</span>${answerBadge(c)}${c === root && outdated ? '<span class="badge">Outdated</span>' : ''}${c === root && root.dismissedAt ? '<span class="badge">Dismissed</span>' : ''}<span>${esc(timeAgo(c.sentAt))}</span><span class="spacer"></span>${c === root ? readButton(key, unread) + dismissButton(c, chain.length > 1 ? 'Dismiss this conversation' : 'Dismiss') : ''}</div>
+      c => `<div class="msg"><div class="comment-head"${c === root ? ` data-act="fold-conversation" data-key="${esc(key)}" title="${folded ? 'Expand' : 'Collapse'}"` : ''}>${c === root ? ICONS.chevron : ''}${c === root && unread ? '<span class="unread-dot" title="New answer from Claude"></span>' : ''}<strong>You</strong>${refTag(c)}<span class="badge sent">Sent to Claude</span>${answerBadge(c)}${c === root && outdated ? '<span class="badge">Outdated</span>' : ''}${c === root && root.dismissedAt ? '<span class="badge">Dismissed</span>' : ''}<span>${esc(timeAgo(c.sentAt))}</span><span class="spacer"></span>${c === root ? readButton(key, unread) + dismissButton(c, chain.length > 1 ? 'Dismiss this conversation' : 'Dismiss') : ''}</div>
         <div class="comment-body">${bodyWithSuggestions(c)}</div>${answerBlock(c)}</div>`,
     )
     .join('')
   const pendingFollowUp = draft && !box ? pendingMsg(draft, comments.indexOf(draft)) : ''
   const field = draft || box || root.dismissedAt ? '' : `<div class="reply-field"><input readonly data-reply-field="${sent.indexOf(leaf)}" placeholder="Reply to Claude…"></div>`
-  return `<div class="${sentClass(root)} thread${chain.some(hasAnswer) || draft || box ? ' answered' : ''}${unread ? ' unread' : ''}" data-read-key="${esc(key)}">${msgs}${pendingFollowUp}${box ? composerBox(box) : field}</div>`
+  return `<div class="${sentClass(root)} thread${chain.some(hasAnswer) || draft || box ? ' answered' : ''}${unread ? ' unread' : ''}${folded ? ' folded' : ''}" data-read-key="${esc(key)}">${msgs}${pendingFollowUp}${box ? composerBox(box) : field}</div>`
 }
 
 function answerBadge(c) {
@@ -615,7 +616,7 @@ function threadCard(thread) {
       thread.outdated ? '<span class="badge">Outdated</span>' : ''
     }${thread.resolved ? '<span class="badge sent">Resolved</span>' : ''}${!thread.resolved && wasSent && !inReview ? '<span class="badge sent">Sent to Claude</span>' : ''}${answered ? answerBadge(answered) : ''}${
       inReview ? '<span class="badge pending">In review</span>' : ''
-    }<span>${esc(timeAgo(Date.parse(first?.createdAt)))}</span><span>on ${rangeLabel({ kind: thread.file ? 'file' : undefined, start: thread.start, line: threadLine(thread) })}</span><span class="spacer"></span>${buttons}</div>
+    }<span>${esc(timeAgo(Date.parse(first?.createdAt)))}</span><span>on ${rangeLabel({ kind: thread.file ? 'file' : undefined, start: thread.start, line: threadLine(thread) })}</span><span class="spacer"></span><span class="head-actions">${buttons}</span></div>
     ${shown ? `<div class="gh-thread">${replies}</div>` : ''}
     ${noteBox(thread, inReview)}
     ${answered ? answerBlock(answered) : ''}
@@ -668,13 +669,14 @@ function noteBox(thread, inReview) {
   const saved = comments.find(c => c.thread?.id === thread.id)?.note
   if (!note) {
     if (saved && !thread.resolved) return `<div class="comment-body"><strong>You:</strong> ${esc(saved)}</div>`
-    return thread.resolved ? '' : `<div class="reply-field"><input readonly data-note-field="${esc(thread.id)}" placeholder="Write guidance for Claude…"></div>`
+    return thread.resolved ? '' : `<div class="reply-field"><input readonly data-note-field="${esc(thread.id)}" placeholder="Reply on GitHub or write guidance for Claude…"></div>`
   }
   const id = `data-thread="${esc(thread.id)}"`
   return `<div class="composer thread-note" ${id}>
-    <textarea placeholder="Add guidance for Claude (optional)…">${esc(note.text)}</textarea>
+    <textarea placeholder="Reply on GitHub or add guidance for Claude (optional)…">${esc(note.text)}</textarea>
     <div class="actions"><span class="muted hint">⌘↵ to add · Esc to cancel</span>
       <button class="btn" data-thread-act="note-cancel" ${id}>Cancel</button>
+      <button class="btn" data-thread-act="note-reply" ${id} title="Post this text as a reply on GitHub">Reply on GitHub</button>
       <button class="btn" data-thread-act="note-fix" ${id} title="Send just this thread to Claude to fix and resolve now">Fix now</button>
       <button class="btn primary" data-thread-act="note-add" ${id}>${inReview ? 'Update' : 'Add to review'}</button></div>
     </div>`
@@ -1350,7 +1352,11 @@ function prInfo(pr) {
   const reviewers = (pr.reviewers ?? [])
     .map(r => {
       const [kind, label, mark] = REVIEW_STATES[r.state] ?? REVIEW_STATES.REQUESTED
-      return `<span class="reviewer ${kind}" title="${esc(`${r.name}: ${label}`)}"><i>${mark}</i>${esc(r.name)}</span>`
+      const again =
+        pr.state === 'OPEN' && kind !== 'requested'
+          ? `<button class="rerequest" data-act="rerequest" data-number="${pr.number}" data-name="${esc(r.name)}" title="Re-request review from ${esc(r.name)}" aria-label="Re-request review from ${esc(r.name)}">↻</button>`
+          : ''
+      return `<span class="reviewer ${kind}" title="${esc(`${r.name}: ${label}`)}"><i>${mark}</i>${esc(r.name)}${again}</span>`
     })
     .join('')
   const labels = (pr.labels ?? [])
@@ -1885,6 +1891,20 @@ async function resolveThread(thread, button) {
   refreshThread(thread)
 }
 
+async function replyOnGitHub(thread, button, body) {
+  if (!body) return
+  button.disabled = true
+  button.textContent = 'Posting…'
+  threadErrors.delete(thread.id)
+  const result = await runAction({ type: 'thread-reply', threadId: thread.id, body }).catch(() => null)
+  if (result?.ok) {
+    if (result.data?.comment) thread.comments.push(result.data.comment)
+    threadNotes = threadNotes.filter(n => n.id !== thread.id)
+    saveDraft()
+  } else threadErrors.set(thread.id, result ? (result.message ?? 'GitHub refused the reply') : 'Claude Code did not answer')
+  refreshThread(thread)
+}
+
 function threadAct(button) {
   const thread = threadList().find(t => t.id === button.dataset.thread)
   const act = button.dataset.threadAct
@@ -1915,6 +1935,7 @@ function threadAct(button) {
     refreshThread(thread)
     saveDraft()
   }
+  if (act === 'note-reply') replyOnGitHub(thread, button, noteAt(thread.id)?.text.trim() ?? '')
   if (act === 'note-fix') fixThread(thread, button, noteAt(thread.id)?.text.trim() ?? '')
   if (act === 'remove') {
     comments = comments.filter(c => c.thread?.id !== thread.id)
@@ -2383,7 +2404,7 @@ function foldConversations(chains, fold) {
     else delete foldedConversations[chainKey(chain)]
   }
   store('conversations-folded', Object.keys(foldedConversations).length ? foldedConversations : undefined)
-  renderConversations()
+  renderAll()
 }
 
 function toggleRead(key, read) {
@@ -2561,13 +2582,17 @@ async function closePicker() {
   const add = [...selected].filter(l => !initial.has(l))
   const remove = [...initial].filter(l => !selected.has(l))
   if (!add.length && !remove.length) return
+  updateReviewers(number, add, remove)
+}
+
+async function updateReviewers(number, add, remove) {
   $('#notice').textContent = 'Updating reviewers on GitHub…'
   const before = state
   state = {
     ...state,
     rows: state.rows.map(row => {
       if (row.pr?.number !== number) return row
-      const kept = (row.pr.reviewers ?? []).filter(r => !remove.includes(r.name))
+      const kept = (row.pr.reviewers ?? []).filter(r => !remove.includes(r.name)).map(r => (add.includes(r.name) ? { ...r, state: 'REQUESTED' } : r))
       return { ...row, pr: { ...row.pr, reviewers: [...kept, ...add.filter(name => !kept.some(r => r.name === name)).map(name => ({ name, state: 'REQUESTED' }))] } }
     }),
   }
@@ -2783,6 +2808,7 @@ document.addEventListener('click', event => {
   }
   if (d.act === 'pr-ready') setReady(el)
   if (d.act === 'submit-branch' || d.act === 'push-branch' || d.act === 'commit-branch') askClaude(el, d.act)
+  if (d.act === 'rerequest') updateReviewers(Number(d.number), [d.name], [])
   if (d.act === 'reviewers') {
     if (picker) closePicker()
     else openPicker(el)

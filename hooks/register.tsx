@@ -529,12 +529,13 @@ function toPrInfo(pr: GqlPr): PrInfo {
     body: pr.body,
     bodyHtml: pr.bodyHTML,
     reviewers: [
-      // an approval stays visible when the reviewer comments afterwards
-      ...[...pr.latestOpinionatedReviews.nodes, ...pr.latestReviews.nodes].flatMap(r => (r.author ? [{ name: r.author.login, state: r.state }] : [])),
+      // a re-requested review shows as requested again
       ...pr.reviewRequests.nodes.flatMap(r => {
         const name = r.requestedReviewer?.login ?? r.requestedReviewer?.name
         return name ? [{ name, state: 'REQUESTED' }] : []
       }),
+      // an approval stays visible when the reviewer comments afterwards
+      ...[...pr.latestOpinionatedReviews.nodes, ...pr.latestReviews.nodes].flatMap(r => (r.author ? [{ name: r.author.login, state: r.state }] : [])),
     ].filter((r, i, all) => all.findIndex(o => o.name === r.name) === i),
   }
 }
@@ -1113,7 +1114,16 @@ type ReviewersSetAction = { type: 'reviewers-set'; number: number; add: string[]
 type SubmitBranchAction = { type: 'submit-branch'; branch: string }
 type ThreadResolveAction = { type: 'thread-resolve'; threadId: string; resolve: boolean; branch?: string }
 type BranchPromptAction = { type: 'push-branch' | 'commit-branch'; branch: string }
-type PageAction = ReviewAction | PrReadyAction | ReviewersLoadAction | ReviewersSetAction | SubmitBranchAction | BranchPromptAction | ThreadResolveAction
+type ThreadReplyAction = { type: 'thread-reply'; threadId: string; body: string }
+type PageAction =
+  | ReviewAction
+  | PrReadyAction
+  | ReviewersLoadAction
+  | ReviewersSetAction
+  | SubmitBranchAction
+  | BranchPromptAction
+  | ThreadResolveAction
+  | ThreadReplyAction
 type ActionResult = { ok: boolean; message?: string; data?: unknown }
 
 const LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/
@@ -1185,7 +1195,7 @@ async function setReviewers($: Engine, action: ReviewersSetAction): Promise<Acti
   }
   const patch = <T extends PrInfo | null | undefined>(pr: T): T => {
     if (pr?.number !== action.number) return pr
-    const kept = (pr.reviewers ?? []).filter(r => !remove.includes(r.name))
+    const kept = (pr.reviewers ?? []).filter(r => !remove.includes(r.name)).map(r => (add.includes(r.name) ? { ...r, state: 'REQUESTED' } : r))
     const reviewers = [...kept, ...add.filter(name => !kept.some(r => r.name === name)).map(name => ({ name, state: 'REQUESTED' }))]
     return { ...pr, reviewers, hasReviewers: reviewers.length > 0 }
   }
@@ -1194,18 +1204,14 @@ async function setReviewers($: Engine, action: ReviewersSetAction): Promise<Acti
   requestRefresh($, 'force')
   return { ok: true }
 }
-async function setThreadResolved($: Engine, action: ThreadResolveAction): Promise<ActionResult> {
+async function cachedThread($: Engine, threadId: string) {
   const store = await threadStore($)
-  const entry = Object.entries(store?.cache ?? {}).find(([, e]) => e.threads.some(t => t.id === action.threadId))
-  const thread = entry?.[1].threads.find(t => t.id === action.threadId)
-  if (!store || !entry || !thread) return { ok: false, message: 'Unknown review thread. Wait for the page to refresh.' }
-  const mutation = action.resolve ? 'resolveReviewThread' : 'unresolveReviewThread'
-  const cwd = await $.session.cwd()
-  const result = await exec($, cwd, [
-    'gh', 'api', 'graphql', '-f', `query=mutation{${mutation}(input:{threadId:${JSON.stringify(thread.id)}}){thread{isResolved}}}`,
-  ])
-  if (result.exitCode !== 0) return { ok: false, message: (result.stderr || result.stdout).trim().split('\n')[0] }
-  thread.resolved = action.resolve
+  const entry = Object.entries(store?.cache ?? {}).find(([, e]) => e.threads.some(t => t.id === threadId))
+  const thread = entry?.[1].threads.find(t => t.id === threadId)
+  return store && entry && thread ? { store, entry, thread } : undefined
+}
+
+async function saveThreadChange($: Engine, cwd: string, { store, entry }: NonNullable<Awaited<ReturnType<typeof cachedThread>>>) {
   entry[1].fp = threadsFp(entry[1].threads)
   entry[1].at = Date.now()
   const number = Number(entry[0])
@@ -1214,6 +1220,41 @@ async function setThreadResolved($: Engine, action: ThreadResolveAction): Promis
   await patchPr($, cwd, patch)
   await saveThreads($, store)
   schedulePushReview($)
+}
+
+async function replyToThread($: Engine, action: ThreadReplyAction): Promise<ActionResult> {
+  const found = await cachedThread($, action.threadId)
+  if (!found) return { ok: false, message: 'Unknown review thread. Wait for the page to refresh.' }
+  if (!action.body.trim()) return { ok: false, message: 'The reply is empty.' }
+  const cwd = await $.session.cwd()
+  const result = await exec($, cwd, [
+    'gh', 'api', 'graphql',
+    '-f', 'query=mutation($id:ID!,$body:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$id,body:$body}){comment{id updatedAt createdAt url body bodyHTML author{login avatarUrl(size:40)}}}}',
+    '-f', `id=${found.thread.id}`,
+    '-f', `body=${action.body}`,
+  ])
+  if (result.exitCode !== 0) return { ok: false, message: (result.stderr || result.stdout).trim().split('\n')[0] }
+  const c = (JSON.parse(result.stdout) as { data?: { addPullRequestReviewThreadReply?: { comment?: GqlThread['comments']['nodes'][number] } } }).data?.addPullRequestReviewThreadReply?.comment
+  if (!c) return { ok: false, message: 'GitHub did not return the reply.' }
+  const comment = { author: c.author?.login ?? 'ghost', avatar: c.author?.avatarUrl ?? '', body: c.body, bodyHtml: c.bodyHTML, createdAt: c.createdAt, url: c.url }
+  found.thread.comments.push(comment)
+  found.thread.key = `${Number(found.thread.key.split(':')[0]) + 1}:${c.id}:${c.updatedAt}`
+  await saveThreadChange($, cwd, found)
+  return { ok: true, data: { comment } }
+}
+
+async function setThreadResolved($: Engine, action: ThreadResolveAction): Promise<ActionResult> {
+  const found = await cachedThread($, action.threadId)
+  if (!found) return { ok: false, message: 'Unknown review thread. Wait for the page to refresh.' }
+  const { thread } = found
+  const mutation = action.resolve ? 'resolveReviewThread' : 'unresolveReviewThread'
+  const cwd = await $.session.cwd()
+  const result = await exec($, cwd, [
+    'gh', 'api', 'graphql', '-f', `query=mutation{${mutation}(input:{threadId:${JSON.stringify(thread.id)}}){thread{isResolved}}}`,
+  ])
+  if (result.exitCode !== 0) return { ok: false, message: (result.stderr || result.stdout).trim().split('\n')[0] }
+  thread.resolved = action.resolve
+  await saveThreadChange($, cwd, found)
   return { ok: true }
 }
 
@@ -1531,6 +1572,9 @@ async function pollReviewActions($: Engine, port: number) {
       }
       if (!handled.has(action.id) && action.type === 'thread-resolve' && typeof action.threadId === 'string') {
         results[action.id] = await setThreadResolved($, action).catch(error => ({ ok: false, message: String(error) }))
+      }
+      if (!handled.has(action.id) && action.type === 'thread-reply' && typeof action.threadId === 'string' && typeof action.body === 'string') {
+        results[action.id] = await replyToThread($, action).catch(error => ({ ok: false, message: String(error) }))
       }
       if (!handled.has(action.id) && action.type === 'pr-ready' && Number.isInteger(action.number)) {
         const cwd = await $.session.cwd()
