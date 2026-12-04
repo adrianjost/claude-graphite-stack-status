@@ -1765,6 +1765,14 @@ td.code:not(.empty) {
   background: var(--border);
 }
 
+.label-dot {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--label, var(--border));
+}
+
 .picker-foot {
   padding: 8px 12px;
   font-size: 12px;

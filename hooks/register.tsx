@@ -1111,6 +1111,8 @@ type ReviewComment = {
 type PrReadyAction = { type: 'pr-ready'; number: number; ready: boolean }
 type ReviewersLoadAction = { type: 'reviewers-load'; number: number; query?: string }
 type ReviewersSetAction = { type: 'reviewers-set'; number: number; add: string[]; remove: string[] }
+type LabelsLoadAction = { type: 'labels-load' }
+type LabelsSetAction = { type: 'labels-set'; number: number; add: string[]; remove: string[] }
 type SubmitBranchAction = { type: 'submit-branch'; branch: string }
 type ThreadResolveAction = { type: 'thread-resolve'; threadId: string; resolve: boolean; branch?: string }
 type BranchPromptAction = { type: 'push-branch' | 'commit-branch'; branch: string }
@@ -1120,6 +1122,8 @@ type PageAction =
   | PrReadyAction
   | ReviewersLoadAction
   | ReviewersSetAction
+  | LabelsLoadAction
+  | LabelsSetAction
   | SubmitBranchAction
   | BranchPromptAction
   | ThreadResolveAction
@@ -1204,6 +1208,53 @@ async function setReviewers($: Engine, action: ReviewersSetAction): Promise<Acti
   requestRefresh($, 'force')
   return { ok: true }
 }
+type Label = PrInfo['labels'][number]
+
+async function loadLabels($: Engine): Promise<ActionResult> {
+  const cwd = await $.session.cwd()
+  const repo = await githubRepo($, cwd)
+  if (!repo) return { ok: false, message: 'Not a GitHub repository' }
+  const result = await exec($, cwd, ['gh', 'label', 'list', '--json', 'name,color,description', '--limit', '500'])
+  if (result.exitCode !== 0) return { ok: false, message: (result.stderr || result.stdout).trim().split('\n')[0] }
+  const labels = (JSON.parse(result.stdout) as { name: string; color: string; description: string }[]).map(l => ({
+    name: l.name,
+    color: l.color,
+    description: l.description || undefined,
+  }))
+  await $.store.set(`labels:${repo.owner}/${repo.name}`, labels)
+  return { ok: true, data: labels }
+}
+
+async function setLabels($: Engine, action: LabelsSetAction): Promise<ActionResult> {
+  // gh splits flag values on commas
+  const valid = (names: unknown) => (Array.isArray(names) ? names : []).filter((n): n is string => typeof n === 'string' && !!n && n.length <= 100 && !n.includes(','))
+  const add = valid(action.add).slice(0, 50)
+  const remove = valid(action.remove)
+  if (!add.length && !remove.length) return { ok: true }
+  const cwd = await $.session.cwd()
+  const result = await exec($, cwd, [
+    'gh', 'pr', 'edit', String(action.number),
+    ...(add.length ? ['--add-label', add.join(',')] : []),
+    ...(remove.length ? ['--remove-label', remove.join(',')] : []),
+  ])
+  if (result.exitCode !== 0) {
+    requestRefresh($, 'force')
+    return { ok: false, message: (result.stderr || result.stdout).trim().split('\n')[0] }
+  }
+  const repo = await githubRepo($, cwd)
+  const known = (repo ? ((await $.store.get(`labels:${repo.owner}/${repo.name}`)) as Label[] | undefined) : undefined) ?? []
+  const patch = <T extends PrInfo | null | undefined>(pr: T): T => {
+    if (pr?.number !== action.number) return pr
+    const kept = pr.labels.filter(l => !remove.includes(l.name))
+    const added = add.filter(name => !kept.some(l => l.name === name)).map(name => known.find(l => l.name === name) ?? { name, color: '8b949e' })
+    return { ...pr, labels: [...kept, ...added] }
+  }
+  await patchPr($, cwd, patch)
+  schedulePushReview($)
+  requestRefresh($, 'force')
+  return { ok: true }
+}
+
 async function cachedThread($: Engine, threadId: string) {
   const store = await threadStore($)
   const entry = Object.entries(store?.cache ?? {}).find(([, e]) => e.threads.some(t => t.id === threadId))
@@ -1569,6 +1620,12 @@ async function pollReviewActions($: Engine, port: number) {
       }
       if (!handled.has(action.id) && action.type === 'reviewers-set' && Number.isInteger(action.number)) {
         results[action.id] = await setReviewers($, action).catch(error => ({ ok: false, message: String(error) }))
+      }
+      if (!handled.has(action.id) && action.type === 'labels-load') {
+        results[action.id] = await loadLabels($).catch(error => ({ ok: false, message: String(error) }))
+      }
+      if (!handled.has(action.id) && action.type === 'labels-set' && Number.isInteger(action.number)) {
+        results[action.id] = await setLabels($, action).catch(error => ({ ok: false, message: String(error) }))
       }
       if (!handled.has(action.id) && action.type === 'thread-resolve' && typeof action.threadId === 'string') {
         results[action.id] = await setThreadResolved($, action).catch(error => ({ ok: false, message: String(error) }))

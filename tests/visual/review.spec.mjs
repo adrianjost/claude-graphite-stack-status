@@ -400,6 +400,23 @@ test.describe('reviewer picker', () => {
   })
 })
 
+test.describe('label picker', () => {
+  test('labels from GitHub can be added to the PR', async ({ page }) => {
+    server = await startServer(repos.stack)
+    await api(server.base, '/state', stateOf('graphite'))
+    await page.goto(`${server.base}/?t=${TOKEN}#branch=adrian%2Fparents-gate`)
+    await page.locator('[data-act="labels"]').first().click()
+    await expect.poll(actions).toEqual([expect.objectContaining({ type: 'labels-load' })])
+    const [load] = await actions()
+    const labels = [{ name: 'needs-qa', color: 'fbca04', description: 'Check on staging' }]
+    await api(server.base, '/actions', { ids: [load.id], results: { [load.id]: { ok: true, data: labels } } })
+    await page.locator('#picker [data-person="needs-qa"]').click()
+    await page.locator('#diff').click({ position: { x: 5, y: 5 } })
+    await expect.poll(actions).toEqual([expect.objectContaining({ type: 'labels-set', add: ['needs-qa'], remove: [] })])
+    await expect(page.locator('.pr-info .label', { hasText: 'needs-qa' })).toBeVisible()
+  })
+})
+
 test.describe('reviewing', () => {
   test('a line comment goes into one review sent to Claude', async ({ page }) => {
     await open(page)

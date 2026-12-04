@@ -1387,7 +1387,11 @@ function prInfo(pr) {
         ? `<button class="btn small" data-act="reviewers" data-number="${pr.number}">${reviewers ? 'Edit reviewers' : '+ Request reviewers'}</button>`
         : ''
     }</span>
-    ${labels ? `<span class="labels">${labels}</span>` : ''}
+    ${
+      labels || pr.state === 'OPEN'
+        ? `<span class="labels">${labels}${pr.state === 'OPEN' ? `<button class="btn small" data-act="labels" data-number="${pr.number}">${labels ? 'Edit labels' : '+ Add labels'}</button>` : ''}</span>`
+        : ''
+    }
   </div>`
 }
 
@@ -2488,6 +2492,7 @@ function renderPicker() {
   }
   const list = box.querySelector('.picker-list')
   const foot = box.querySelector('.picker-foot')
+  if (picker.kind === 'labels') return renderLabelPicker(list, foot)
   if (picker.error) {
     list.innerHTML = `<div class="empty-note">${esc(picker.error)}</div>`
     return
@@ -2528,12 +2533,56 @@ function renderPicker() {
   foot.textContent = added || removed ? `${added} to add, ${removed} to remove: applied when you close this` : 'Close to apply'
 }
 
-async function openPicker(button) {
+function showPicker(button, title, placeholder) {
   const rect = button.getBoundingClientRect()
   const box = $('#picker')
   box.hidden = false
   box.style.setProperty('--top', `${rect.bottom + 6}px`)
   box.style.setProperty('--left', `${Math.max(8, Math.min(rect.left, window.innerWidth - 380))}px`)
+  box.querySelector('.picker-head strong').textContent = title
+  box.querySelector('input').placeholder = placeholder
+  box.querySelector('input').value = ''
+  box.querySelector('input').focus()
+}
+
+function renderLabelPicker(list, foot) {
+  if (!picker.data) {
+    list.innerHTML = `<div class="empty-note">${esc(picker.error ?? 'Loading labels from GitHub…')}</div>`
+    return
+  }
+  const query = picker.query.toLowerCase()
+  const shown = picker.data.filter(l => !query || l.name.toLowerCase().includes(query) || (l.description ?? '').toLowerCase().includes(query))
+  list.innerHTML =
+    shown
+      .map(
+        l => `<div class="person${picker.selected.has(l.name) ? ' selected' : ''}" data-person="${esc(l.name)}">
+      <span class="check">${picker.selected.has(l.name) ? '✓' : ''}</span><span class="label-dot" data-color="${/^[0-9a-f]{6}$/i.test(l.color) ? l.color : '8b949e'}"></span>
+      <span><strong>${esc(l.name)}</strong>${l.description ? `<br><span class="muted small">${esc(l.description)}</span>` : ''}</span></div>`,
+      )
+      .join('') || '<div class="empty-note">No label found.</div>'
+  for (const dot of list.querySelectorAll('.label-dot')) dot.style.setProperty('--label', `#${dot.dataset.color}`)
+  const added = [...picker.selected].filter(l => !picker.initial.has(l)).length
+  const removed = [...picker.initial].filter(l => !picker.selected.has(l)).length
+  foot.textContent = added || removed ? `${added} to add, ${removed} to remove: applied when you close this` : 'Close to apply'
+}
+
+let repoLabels = null
+
+async function openLabelPicker(button) {
+  showPicker(button, 'Apply labels', 'Filter labels')
+  const number = Number(button.dataset.number)
+  const current = new Set((state.rows.find(r => r.pr?.number === number)?.pr?.labels ?? []).map(l => l.name))
+  picker = { kind: 'labels', number, query: '', selected: new Set(current), initial: current, data: repoLabels }
+  renderPicker()
+  const result = await runAction({ type: 'labels-load' }).catch(() => null)
+  if (picker?.number !== number || picker.kind !== 'labels') return
+  if (result?.ok) picker.data = repoLabels = result.data
+  else if (!picker.data) picker.error = result?.message ?? 'Claude Code did not answer.'
+  renderPicker()
+}
+
+async function openPicker(button) {
+  showPicker(button, 'Request up to 15 reviewers', 'Find a user')
   const number = Number(button.dataset.number)
   const pr = state.rows.find(r => r.pr?.number === number)?.pr
   const requested = new Set((pr?.reviewers ?? []).filter(r => r.state === 'REQUESTED').map(r => r.name))
@@ -2541,8 +2590,6 @@ async function openPicker(button) {
   // shows the people seen before right away; GitHub's answer replaces them
   const data = cached.length ? { suggestions: [], requested: cached.filter(p => requested.has(p.login)), reviewed: [], users: cached } : null
   picker = { number, query: '', selected: new Set(requested), initial: requested, extra: [], data }
-  box.querySelector('input').value = ''
-  box.querySelector('input').focus()
   renderPicker()
   const result = await runAction({ type: 'reviewers-load', number }).catch(() => null)
   if (picker?.number !== number) return
@@ -2569,7 +2616,7 @@ function searchPicker(query) {
   picker.query = query
   renderPicker()
   clearTimeout(searchTimer)
-  if (!query || !picker.data) return
+  if (!query || !picker.data || picker.kind === 'labels') return
   searchTimer = setTimeout(async () => {
     picker.searching = true
     renderPicker()
@@ -2586,13 +2633,38 @@ function searchPicker(query) {
 
 async function closePicker() {
   if (!picker) return
-  const { number, selected, initial } = picker
+  const { kind, number, selected, initial, data } = picker
   picker = null
   renderPicker()
   const add = [...selected].filter(l => !initial.has(l))
   const remove = [...initial].filter(l => !selected.has(l))
   if (!add.length && !remove.length) return
-  updateReviewers(number, add, remove)
+  if (kind === 'labels') updateLabels(number, data, add, remove)
+  else updateReviewers(number, add, remove)
+}
+
+async function updateLabels(number, known, add, remove) {
+  $('#notice').textContent = 'Updating labels on GitHub…'
+  const before = state
+  state = {
+    ...state,
+    rows: state.rows.map(row => {
+      if (row.pr?.number !== number) return row
+      const kept = (row.pr.labels ?? []).filter(l => !remove.includes(l.name))
+      return { ...row, pr: { ...row.pr, labels: [...kept, ...known.filter(l => add.includes(l.name))] } }
+    }),
+  }
+  renderHeader()
+  const result = await runAction({ type: 'labels-set', number, add, remove }).catch(() => null)
+  if (!result?.ok && state.version === before.version) {
+    state = before
+    renderHeader()
+  }
+  $('#notice').textContent = !result
+    ? 'Claude Code did not answer: labels were not changed.'
+    : result.ok
+      ? ''
+      : `GitHub refused the label change: ${result.message ?? 'unknown error'}`
 }
 
 async function updateReviewers(number, add, remove) {
@@ -2626,7 +2698,7 @@ document.addEventListener('click', event => {
   const readEl = t.closest('[data-read-key]')
   if (readEl && !t.closest('[data-act="toggle-read"]')) markReadKey(readEl.dataset.readKey)
   if (t.closest('td.ln[data-line]') || t.closest('a.badge.gh')) return
-  if (picker && !t.closest('#picker') && !t.closest('[data-act="reviewers"]')) closePicker()
+  if (picker && !t.closest('#picker') && !t.closest('[data-act="reviewers"], [data-act="labels"]')) closePicker()
   if (versionsOpen && !t.closest('.version-menu')) {
     versionsOpen = false
     renderHeader()
@@ -2635,7 +2707,7 @@ document.addEventListener('click', event => {
   if (person && picker?.data) {
     const login = person.dataset.person
     if (picker.selected.has(login)) picker.selected.delete(login)
-    else if (picker.selected.size < 15) picker.selected.add(login)
+    else if (picker.kind === 'labels' || picker.selected.size < 15) picker.selected.add(login)
     renderPicker()
     return
   }
@@ -2819,8 +2891,9 @@ document.addEventListener('click', event => {
   if (d.act === 'pr-ready') setReady(el)
   if (d.act === 'submit-branch' || d.act === 'push-branch' || d.act === 'commit-branch') askClaude(el, d.act)
   if (d.act === 'rerequest') updateReviewers(Number(d.number), [d.name], [])
-  if (d.act === 'reviewers') {
+  if (d.act === 'reviewers' || d.act === 'labels') {
     if (picker) closePicker()
+    else if (d.act === 'labels') openLabelPicker(el)
     else openPicker(el)
   }
   if (d.act === 'describe') openDescribe(el.dataset.quote ?? descriptionSelection())
