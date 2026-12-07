@@ -117,6 +117,31 @@ export function plainRepo() {
   return r.dir
 }
 
+// main ← quick-fix, adding comments and a string with backticks inside a parameter's braces
+export function backticksRepo() {
+  const r = repo('backticks')
+  base(r)
+  r.git('checkout', '-q', '-b', 'adrian/quick-fix')
+  r.write(
+    'src/pause.ts',
+    [
+      'export function pause({',
+      '  at,',
+      '}: {',
+      '  // a retry adds the same entry, which',
+      '  // `arrayUnion` skips',
+      '  /* `at` comes from the workflow */',
+      '  readonly kind: "`paused`";',
+      '  readonly at: Temporal.Instant;',
+      '}): void {}',
+      '',
+    ].join('\n'),
+  )
+  r.git('add', '.')
+  r.git('commit', '-q', '-m', '✨ pause')
+  return r.dir
+}
+
 export const TOKEN = 'b'.repeat(64)
 
 // Starts the real review server on the repo; resolves with its base URL and a stop function.

@@ -205,6 +205,12 @@ function parseFiles(diff) {
 
 /* highlighting */
 
+// highlight.js's JS and TS grammars match braces inside a parameter list without comments, so the backticks in
+// `({ a }: { // `x` })` start a template literal; give those braces the comment rules.
+for (const name of ['javascript', 'typescript']) {
+  hljs.getLanguage(name)?.exports.PARAMS_CONTAINS.find(mode => String(mode.begin) === '/\\{/')?.contains.push(hljs.C_LINE_COMMENT_MODE, hljs.C_BLOCK_COMMENT_MODE)
+}
+
 function splitHtmlLines(html) {
   const out = []
   const stack = []

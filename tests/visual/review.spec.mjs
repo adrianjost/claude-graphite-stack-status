@@ -2,7 +2,7 @@
 // fed the states the plugin tests sent (tests/.out/review/*.json).
 import { expect, test } from '@playwright/test'
 import { existsSync, readFileSync, rmSync } from 'node:fs'
-import { api, plainRepo, stackRepo, startServer, TOKEN, versionsRepo } from './fixture.mjs'
+import { api, backticksRepo, plainRepo, stackRepo, startServer, TOKEN, versionsRepo } from './fixture.mjs'
 
 const stateOf = name => {
   const file = `tests/.out/review/${name}.json`
@@ -15,6 +15,7 @@ test.beforeAll(() => {
   repos.stack = stackRepo()
   repos.plain = plainRepo()
   repos.versions = versionsRepo()
+  repos.backticks = backticksRepo()
 })
 test.afterAll(() => {
   for (const dir of Object.values(repos)) rmSync(dir, { recursive: true, force: true })
@@ -528,6 +529,13 @@ test('a lost connection shows a big alert', async ({ page }) => {
   await server.stop()
   await expect(page.locator('#offline-alert')).toBeVisible({ timeout: 10_000 })
   await expect(page).toHaveScreenshot('offline-alert.png')
+})
+
+test('backticks in comments inside a parameter\'s braces stay comments', async ({ page }) => {
+  await open(page, { state: 'untracked', repo: 'backticks', branch: 'adrian/quick-fix' })
+  const code = page.locator('section.file[data-file="src/pause.ts"] table.diff')
+  await expect(code.locator('.hljs-comment')).toHaveText(['// a retry adds the same entry, which', '// `arrayUnion` skips', '/* `at` comes from the workflow */'])
+  await expect(code.locator('.hljs-string')).toHaveText(['"`paused`"'])
 })
 
 test('hidden lines unfold 20 at a time, and all at once from the file header', async ({ page }) => {
