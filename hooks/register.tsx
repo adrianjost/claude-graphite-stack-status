@@ -1903,10 +1903,15 @@ function prDot(pr: PrInfo): string {
 function reviewStatus(pr?: PrInfo): { alt: string; body: string } {
   const icon = (body: string) => `<g fill="none" stroke="${REVIEW.waiting}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${body}</g>`
   if (pr?.state !== 'OPEN') return { alt: '', body: '' }
-  if (pr.reviewDecision === 'APPROVED') {
+  // GitHub leaves reviewDecision empty when the base branch doesn't require reviews
+  const states = (pr.reviewers ?? []).map(r => r.state)
+  const decision =
+    pr.reviewDecision ||
+    (states.includes('CHANGES_REQUESTED') ? 'CHANGES_REQUESTED' : states.includes('APPROVED') && !states.includes('REQUESTED') ? 'APPROVED' : '')
+  if (decision === 'APPROVED') {
     return { alt: 'approved', body: icon(`<path d="M3.5 8.5 6.5 11.5 12.5 4.5" stroke="${REVIEW.approved}"/>`) }
   }
-  if (pr.reviewDecision === 'CHANGES_REQUESTED') {
+  if (decision === 'CHANGES_REQUESTED') {
     return {
       alt: 'changes requested',
       body: icon('<path d="M3.5 3h9a1.5 1.5 0 0 1 1.5 1.5v5.5a1.5 1.5 0 0 1-1.5 1.5H8l-3 2.5v-2.5H3.5A1.5 1.5 0 0 1 2 10V4.5A1.5 1.5 0 0 1 3.5 3z"/>'),

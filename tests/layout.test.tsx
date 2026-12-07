@@ -33,6 +33,17 @@ describe('band layout', () => {
     await ui.unmount()
   })
 
+  test('approvals count as approved when GitHub gives no review decision', async ($, on) => {
+    const world = clone(STACK)
+    world.prs!['adrian/shared-story-intro']!.reviewDecision = null
+    const { draw } = await start($, on, world)
+    const { ui, tree } = await draw()
+    const alts = all(rowOf(tree, 'adrian/shared-story-intro')!, n => n.type === 'Svg').map(n => String(n.props?.alt))
+    expect(alts.join(' ')).toContain('Approved')
+    expect(alts.join(' ')).not.toContain('Waiting for review')
+    await ui.unmount()
+  })
+
   test('without any PR the PR columns collapse and every title still lines up with main', async ($, on) => {
     const world = clone(STACK)
     world.prs = {}
