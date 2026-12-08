@@ -301,8 +301,28 @@ async function newerTrunk($: Engine, cwd: string, trunk: string, branch: string)
 }
 
 async function addedBranches($: Engine) {
+  const id = await $.session.id()
   const added = ((await $.store.get('addedBranches')) ?? {}) as Record<string, string[]>
-  return added[await $.session.id()] ?? []
+  const withPr = ((await $.store.get('prBranches')) ?? {}) as Record<string, string[]>
+  return [...(added[id] ?? []), ...(withPr[id] ?? [])]
+}
+
+// keeps a stack with open PRs in the band after another branch is checked out
+async function rememberPrBranches($: Engine, rows: StackRow[]) {
+  const id = await $.session.id()
+  const all = ((await $.store.get('prBranches')) ?? {}) as Record<string, string[]>
+  const parents = new Map(rows.filter(row => !row.isTrunk).map(row => [row.branch, row.parent]))
+  const rootOf = (branch: string) => {
+    for (let i = 0; i < rows.length && parents.get(branch) && parents.has(parents.get(branch)!); i++) branch = parents.get(branch)!
+    return branch
+  }
+  const current = rows.find(row => row.isCurrent)
+  // only the checked-out stack: other stacks show through the app's PR links, and unlinking removes them
+  const own = current ? rows.filter(row => rootOf(row.branch) === rootOf(current.branch)) : []
+  const done = new Set(rows.filter(row => row.pr && row.pr.state !== 'OPEN').map(row => row.branch))
+  const open = own.filter(row => row.pr?.state === 'OPEN').map(row => row.branch)
+  const next = [...new Set([...(all[id] ?? []), ...open])].filter(branch => !done.has(branch))
+  if (JSON.stringify(next) !== JSON.stringify(all[id] ?? [])) await $.store.set('prBranches', { ...all, [id]: next })
 }
 
 const PR_REF = /^(?:#?(\d+)|https:\/\/\S+\/pull\/(\d+)\S*)$/
@@ -1832,6 +1852,7 @@ async function refresh($: Engine, mode: Mode) {
         return { ...row, pr, diff, needsRestack: !isAncestor }
       }),
     )
+    if (prs) await rememberPrBranches($, shaped)
     const dirty = !!(await run($, cwd, ['git', 'status', '--porcelain']))
     const rows = await Promise.all(
       shaped.map(async row =>

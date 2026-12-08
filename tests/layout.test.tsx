@@ -155,6 +155,67 @@ describe('band layout', () => {
     await ui.unmount()
   })
 
+  test('a stack with open PRs stays after checking out a new stack, until its PRs merge', async ($, on) => {
+    const world = clone(STACK)
+    const { draw, idle, clock } = await start($, on, world)
+    const alts = (tree: Node) => stackRows(tree).map(r => String((r.children?.[0] as Node).props?.alt ?? ''))
+    const { ui } = await draw()
+    world.branches.push({ name: 'adrian/alternative', parent: 'main', added: 2, removed: 0 })
+    world.current = 'adrian/alternative'
+    await ui.press({ key: 'refresh' })
+    await clock.advance(3_000)
+    await idle()
+    expect(alts((await draw()).tree)).toEqual([
+      'adrian/alternative on main',
+      'adrian/parents-questions on adrian/parents-gate',
+      'adrian/parents-gate on adrian/shared-story-intro',
+      'adrian/shared-story-intro on main',
+      'main',
+    ])
+    for (const pr of Object.values(world.prs!)) pr.state = 'MERGED'
+    await ui.press({ key: 'refresh' })
+    await clock.advance(3_000)
+    await idle()
+    await ui.press({ key: 'refresh' })
+    await clock.advance(3_000)
+    await idle()
+    expect(alts((await draw()).tree)).toEqual(['adrian/alternative on main', 'main'])
+    await ui.unmount()
+  })
+
+  test('a remembered stack leaves the band when its PR is closed or its branch deleted', async ($, on) => {
+    const world = clone(STACK)
+    world.branches.push({ name: 'adrian/side-fix', parent: 'main', added: 3, removed: 1 })
+    world.prs!['adrian/side-fix'] = { number: 31200, title: '🐛 Fix the side thing' }
+    world.current = 'adrian/side-fix'
+    const { draw, idle, clock } = await start($, on, world)
+    const alts = (tree: Node) => stackRows(tree).map(r => String((r.children?.[0] as Node).props?.alt ?? ''))
+    const refresh = async (ui: { press: (k: { key: string }) => Promise<unknown> }) => {
+      await ui.press({ key: 'refresh' })
+      await clock.advance(3_000)
+      await idle()
+    }
+    const { ui } = await draw()
+    world.current = 'adrian/parents-gate'
+    await refresh(ui)
+    expect(alts((await draw()).tree)).toContain('adrian/side-fix on main')
+    world.prs!['adrian/side-fix'].state = 'CLOSED'
+    await refresh(ui)
+    await refresh(ui)
+    expect(alts((await draw()).tree)).not.toContain('adrian/side-fix on main')
+
+    world.current = 'adrian/side-fix'
+    world.prs!['adrian/side-fix'].state = 'OPEN'
+    await refresh(ui)
+    world.current = 'adrian/parents-gate'
+    await refresh(ui)
+    expect(alts((await draw()).tree)).toContain('adrian/side-fix on main')
+    world.branches = world.branches.filter(b => b.name !== 'adrian/side-fix')
+    await refresh(ui)
+    expect(alts((await draw()).tree)).not.toContain('adrian/side-fix on main')
+    await ui.unmount()
+  })
+
   test('+ adds a branch the session never checked out, and links its PR', async ($, on) => {
     const world = clone(STACK)
     world.branches.push({ name: 'adrian/side-fix', parent: 'main', added: 3, removed: 1 })
