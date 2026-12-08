@@ -1686,7 +1686,7 @@ function ghItems(threads) {
       const first = t.comments[0]
       const last = t.comments.at(-1)
       jumps.push({ branch: t.branch, path: t.path, side: t.side, line: threadLine(t), threadId: t.id })
-      html += `<div class="comment-item" data-jump="${jumps.length - 1}">
+      html += `<div class="comment-item gh" data-jump="${jumps.length - 1}">
         <div class="where">${ghBadge(first?.url)}<code>${esc(t.path)}${t.file ? ' (file)' : `:${threadLine(t)}`}</code>${t.outdated ? '<span class="badge">Outdated</span>' : ''}${
           t.resolved ? '<span class="badge sent">Resolved</span>' : ''
         }<span class="muted">${esc(last?.author ?? '')} · ${esc(timeAgo(Date.parse(last?.createdAt)))}</span></div>

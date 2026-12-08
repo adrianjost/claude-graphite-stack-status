@@ -506,6 +506,24 @@ test.describe('reviewing', () => {
     await expect(page.locator('#diff .comment.gh', { hasText: 'Could this be simpler? (3)' })).toBeInViewport()
   })
 
+  test('GitHub threads on long paths keep the path on its own full-width line in the Comments panel', async ({ page }) => {
+    const state = stateOf('graphite')
+    const [thread] = state.rows.find(r => r.branch === 'adrian/parents-gate').pr.threads
+    Object.assign(thread, { path: 'src/frontend/memoir/de-lebensbuch/stories/leaving-home/pages/question-military-service.ts', outdated: true, resolved: true })
+    thread.comments.push({ ...thread.comments[0], author: 'vomira', body: 'A long reply that still has to wrap nicely inside the narrow comments panel.' })
+    server = await startServer(repos.stack)
+    await api(server.base, '/state', state)
+    await page.clock.setFixedTime(new Date('2026-01-01T03:00:00Z'))
+    await page.goto(`${server.base}/?t=${TOKEN}#branch=adrian%2Fparents-gate`)
+    await page.locator('[data-act="comments"]').click()
+    await page.locator('[data-act="comments-tab"][data-tab="github"]').click()
+    await page.locator('[data-act="gh-filter"][data-filter="all"]').click()
+    const item = page.locator('#comments-list .comment-item', { hasText: 'question-military-service' })
+    const [itemBox, pathBox] = [await item.locator('.where').boundingBox(), await item.locator('.where > code').boundingBox()]
+    expect(pathBox.width).toBeCloseTo(itemBox.width, 0)
+    await expect(page.locator('#comments-panel')).toHaveScreenshot('comments-panel-github-long-path.png')
+  })
+
   test('the uncommitted switch shows only the working copy', async ({ page }) => {
     await open(page)
     await page.locator('[data-uncommitted="only"]').click()
