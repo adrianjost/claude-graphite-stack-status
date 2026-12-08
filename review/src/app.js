@@ -95,7 +95,7 @@ let files = []
 let comments = []
 let sent = []
 let jumps = []
-let commentsTab = 'mine'
+let commentsTab = 'local'
 let ghFilter = 'open'
 let pendingJump = null
 let composers = []
@@ -1714,7 +1714,7 @@ function renderCommentViews() {
   const ghCounts = { open: threads.filter(t => !t.resolved).length, resolved: threads.filter(t => t.resolved).length, all: threads.length }
   const tab = (key, label, count) =>
     `<button data-act="comments-tab" data-tab="${key}" ${radio(commentsTab === key)}>${label} <span class="count">${count}</span></button>`
-  const tabs = `<div class="comments-tabs"><span class="segmented" role="radiogroup" aria-label="Whose comments">${tab('mine', 'Mine', pendingAll.length + sentAll.length)}${tab('github', 'GitHub', ghCounts.open)}</span>${
+  const tabs = `<div class="comments-tabs"><span class="segmented" role="radiogroup" aria-label="Where the comments are">${tab('local', 'Local', pendingAll.length + sentAll.length)}${tab('github', 'GitHub', ghCounts.open)}</span>${
     commentsTab === 'github'
       ? `<span class="segmented" role="radiogroup" aria-label="Which GitHub threads">${['open', 'resolved', 'all']
           .map(key => `<button data-act="gh-filter" data-filter="${key}" ${radio(ghFilter === key)}>${key[0].toUpperCase()}${key.slice(1)} <span class="count">${ghCounts[key]}</span></button>`)
