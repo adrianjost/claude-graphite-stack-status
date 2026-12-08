@@ -2186,7 +2186,9 @@ function markFileInView() {
     const r = c.getBoundingClientRect()
     return r.top <= mid && r.bottom > mid
   })
-  const path = card?.dataset.file
+  markFile(card?.dataset.file)
+}
+function markFile(path) {
   if (path === fileInView) return
   fileInView = path
   for (const item of document.querySelectorAll('#files .file-item')) {
@@ -2197,6 +2199,11 @@ function markFileInView() {
 }
 let inViewFrame
 window.addEventListener('scroll', () => (inViewFrame ??= requestAnimationFrame(() => ((inViewFrame = undefined), markFileInView()))), { passive: true })
+// the file under the pointer beats the middle of the window; leaving the diff keeps the last one
+document.addEventListener('pointerover', e => {
+  const path = e.target.closest?.('#diff .file')?.dataset.file
+  if (path) markFile(path)
+})
 
 function scrollToFile(path) {
   const card = cardOf(path)

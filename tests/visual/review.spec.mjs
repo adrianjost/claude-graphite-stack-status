@@ -155,6 +155,18 @@ test.describe('looks', () => {
     expect(await at(0)).not.toBe(await at(100_000))
   })
 
+  test('the sidebar marks the file under the pointer, and keeps it when the pointer leaves the diff', async ({ page }) => {
+    await open(page)
+    const marked = page.locator('#files .file-item.in-view')
+    const cards = page.locator('#diff section.file')
+    const middle = await page.evaluate(() => document.elementFromPoint(innerWidth * 0.7, innerHeight / 2)?.closest('#diff .file')?.dataset.file)
+    const other = (await cards.evaluateAll(cs => cs.map(c => c.dataset.file))).find(f => f !== middle)
+    await page.locator(`#diff section.file[data-file="${other}"]`).hover({ position: { x: 40, y: 10 } })
+    await expect(marked).toHaveAttribute('data-goto', other)
+    await page.locator(`#files .file-item[data-goto="${middle}"]`).hover()
+    await expect(marked).toHaveAttribute('data-goto', other)
+  })
+
   test('browsing single commits', async ({ page }) => {
     await open(page)
     await page.locator('#commits .commit', { hasText: 'open the gate at 16' }).click()
