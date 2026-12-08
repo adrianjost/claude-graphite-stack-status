@@ -470,6 +470,42 @@ test.describe('reviewing', () => {
     await expect(file.getByText('albert').first()).toBeVisible()
   })
 
+  test('a note sent to Claude sits between the GitHub replies written before and after it', async ({ page }) => {
+    const state = stateOf('graphite')
+    const thread = state.rows.find(r => r.branch === 'adrian/parents-gate').pr.threads[0]
+    const reply = (body, createdAt) => ({ ...thread.comments[0], author: 'adrian', body, bodyHtml: `<p>${body}</p>`, createdAt })
+    thread.comments.push(reply('Earlier reply', '2026-01-01T01:00:00Z'), reply('Later reply', '2026-01-01T02:30:00Z'))
+    server = await startServer(repos.stack)
+    await api(server.base, '/state', state)
+    await page.clock.setFixedTime(new Date('2026-01-01T03:00:00Z'))
+    await page.goto(`${server.base}/?t=${TOKEN}#branch=adrian%2Fparents-gate`)
+    await page.evaluate(
+      ({ thread, at }) =>
+        localStorage.setItem('sent:adrian/parents-gate', JSON.stringify([
+          { id: 1, kind: 'thread', thread: { id: thread.id }, path: thread.path, side: 'new', line: thread.line, text: thread.comments[0].body, note: 'Note for Claude', sentAt: at },
+        ])),
+      { thread, at: Date.parse('2026-01-01T02:00:00Z') },
+    )
+    await page.reload()
+    const card = page.locator('#diff .comment.gh', { hasText: 'Could this be simpler? (1)' })
+    await expect(card.locator('.gh-thread .gh-comment .markdown')).toHaveText(['Could this be simpler? (1)', 'Earlier reply', 'Note for Claude', 'Later reply'])
+  })
+
+  test('the Comments panel lists GitHub threads and jumps to them', async ({ page }) => {
+    await open(page)
+    await page.locator('[data-act="comments"]').click()
+    await page.locator('[data-act="comments-tab"][data-tab="github"]').click()
+    const items = page.locator('#comments-list .comment-item')
+    await expect(items).toHaveCount(3)
+    await expect(items.first()).toContainText('src/feature.ts:2')
+    await expect(items.first()).toContainText('Could this be simpler? (1)')
+    await page.locator('[data-act="gh-filter"][data-filter="resolved"]').click()
+    await expect(items).toHaveCount(0)
+    await page.locator('[data-act="gh-filter"][data-filter="all"]').click()
+    await items.nth(2).click()
+    await expect(page.locator('#diff .comment.gh', { hasText: 'Could this be simpler? (3)' })).toBeInViewport()
+  })
+
   test('the uncommitted switch shows only the working copy', async ({ page }) => {
     await open(page)
     await page.locator('[data-uncommitted="only"]').click()

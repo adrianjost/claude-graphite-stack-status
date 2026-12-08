@@ -95,6 +95,8 @@ let files = []
 let comments = []
 let sent = []
 let jumps = []
+let commentsTab = 'mine'
+let ghFilter = 'open'
 let pendingJump = null
 let composers = []
 let threadNotes = []
@@ -603,13 +605,16 @@ function threadCard(thread) {
         : `<button class="btn invisible" data-thread-act="add" ${id} title="Add this thread to the pending review">Add to review</button>`) +
       `<button class="btn invisible" data-thread-act="fix" ${id} title="Send just this thread to Claude to fix and resolve now">Fix now</button>` +
       (thread.canToggle ? `<button class="btn invisible" data-thread-act="resolve" ${id}>Resolve</button>` : '')
-  const replies = thread.comments
-    .map(
-      (c, i) =>
-        `<div class="gh-comment">${
-          i ? `<div class="gh-reply-head">${avatar({ avatarUrl: c.avatar })}<strong>${esc(c.author)}</strong><span>${esc(timeAgo(Date.parse(c.createdAt)))}</span></div>` : ''
-        }<div class="markdown">${suggestionsHtml(cleanHtml(c.bodyHtml), thread.path)}</div></div>`,
-    )
+  const replies = thread.comments.map((c, i) => ({
+    at: Date.parse(c.createdAt),
+    html: `<div class="gh-comment">${
+      i ? `<div class="gh-reply-head">${avatar({ avatarUrl: c.avatar })}<strong>${esc(c.author)}</strong><span>${esc(timeAgo(Date.parse(c.createdAt)))}</span></div>` : ''
+    }<div class="markdown">${suggestionsHtml(cleanHtml(c.bodyHtml), thread.path)}</div></div>`,
+  }))
+  // the opening comment stays first; the rest in the order they were written
+  const history = [replies[0], ...[...replies.slice(1), ...localNotes(thread)].sort((a, b) => (a.at || 0) - (b.at || 0))]
+    .filter(Boolean)
+    .map(entry => entry.html)
     .join('')
   return `<div class="comment gh${thread.resolved ? ' resolved' : ''}" ${id}>
     <div class="comment-head">${avatar({ avatarUrl: first?.avatar })}<strong>${esc(first?.author ?? '')}</strong>${ghBadge(first?.url)}${
@@ -617,7 +622,7 @@ function threadCard(thread) {
     }${thread.resolved ? '<span class="badge sent">Resolved</span>' : ''}${!thread.resolved && wasSent && !inReview ? '<span class="badge sent">Sent to Claude</span>' : ''}${answered ? answerBadge(answered) : ''}${
       inReview ? '<span class="badge pending">In review</span>' : ''
     }<span>${esc(timeAgo(Date.parse(first?.createdAt)))}</span><span>on ${rangeLabel({ kind: thread.file ? 'file' : undefined, start: thread.start, line: threadLine(thread) })}</span><span class="spacer"></span><span class="head-actions">${buttons}</span></div>
-    ${shown ? `<div class="gh-thread">${replies}${localNotes(thread)}</div>` : ''}
+    ${shown ? `<div class="gh-thread">${history}</div>` : ''}
     ${answered ? answerBlock(answered) : ''}
     ${noteBox(thread, inReview)}
     ${error ? `<div class="thread-error">${esc(error)}</div>` : ''}</div>`
@@ -626,11 +631,10 @@ function threadCard(thread) {
 function localNotes(thread) {
   return sent
     .filter(c => c.thread?.id === thread.id && c.note)
-    .map(
-      c =>
-        `<div class="gh-comment local-note"><div class="gh-reply-head"><strong>You</strong><span class="badge local" title="Only Claude saw this, it is not on GitHub">Only sent to Claude</span><span>${esc(timeAgo(c.sentAt))}</span></div><div class="markdown">${esc(c.note)}</div></div>`,
-    )
-    .join('')
+    .map(c => ({
+      at: c.sentAt,
+      html: `<div class="gh-comment local-note"><div class="gh-reply-head"><strong>You</strong><span class="badge local" title="Only Claude saw this, it is not on GitHub">Only sent to Claude</span><span>${esc(timeAgo(c.sentAt))}</span></div><div class="markdown">${esc(c.note)}</div></div>`,
+    }))
 }
 
 function suggestionsHtml(html, path) {
@@ -1672,6 +1676,28 @@ function commentItems(list, kind, followUps = new Map()) {
   return html
 }
 
+function ghItems(threads) {
+  let html = ''
+  for (const row of stackRows()) {
+    const items = threads.filter(t => t.branch === row.branch)
+    if (!items.length) continue
+    html += `<div class="group-head">${esc(row.branch)}</div>`
+    for (const t of items) {
+      const first = t.comments[0]
+      const last = t.comments.at(-1)
+      jumps.push({ branch: t.branch, path: t.path, side: t.side, line: threadLine(t), threadId: t.id })
+      html += `<div class="comment-item" data-jump="${jumps.length - 1}">
+        <div class="where">${ghBadge(first?.url)}<code>${esc(t.path)}${t.file ? ' (file)' : `:${threadLine(t)}`}</code>${t.outdated ? '<span class="badge">Outdated</span>' : ''}${
+          t.resolved ? '<span class="badge sent">Resolved</span>' : ''
+        }<span class="muted">${esc(last?.author ?? '')} · ${esc(timeAgo(Date.parse(last?.createdAt)))}</span></div>
+        <div class="text"><strong>${esc(first?.author ?? '')}:</strong> ${esc(first?.body ?? '')}</div>${
+          t.comments.length > 1 ? `<div class="text muted">${t.comments.length - 1} repl${t.comments.length === 2 ? 'y' : 'ies'}</div>` : ''
+        }</div>`
+    }
+  }
+  return html
+}
+
 function renderCommentViews() {
   jumps = []
   const pendingAll = collect('comments')
@@ -1684,7 +1710,23 @@ function renderCommentViews() {
   if (elsewhere) {
     $('#submit-list').innerHTML += `<div class="empty-note">${elsewhere} more pending on other layers; open them to review them.</div>`
   }
+  const threads = stackRows().flatMap(row => (row.pr?.threads ?? []).map(thread => ({ ...thread, branch: row.branch })))
+  const ghCounts = { open: threads.filter(t => !t.resolved).length, resolved: threads.filter(t => t.resolved).length, all: threads.length }
+  const tab = (key, label, count) =>
+    `<button data-act="comments-tab" data-tab="${key}" ${radio(commentsTab === key)}>${label} <span class="count">${count}</span></button>`
+  const tabs = `<div class="comments-tabs"><span class="segmented" role="radiogroup" aria-label="Whose comments">${tab('mine', 'Mine', pendingAll.length + sentAll.length)}${tab('github', 'GitHub', ghCounts.open)}</span>${
+    commentsTab === 'github'
+      ? `<span class="segmented" role="radiogroup" aria-label="Which GitHub threads">${['open', 'resolved', 'all']
+          .map(key => `<button data-act="gh-filter" data-filter="${key}" ${radio(ghFilter === key)}>${key[0].toUpperCase()}${key.slice(1)} <span class="count">${ghCounts[key]}</span></button>`)
+          .join('')}</span>`
+      : ''
+  }</div>`
+  if (commentsTab === 'github') {
+    $('#comments-list').innerHTML = tabs + (ghItems(threads.filter(t => (ghFilter === 'open' ? !t.resolved : ghFilter === 'resolved' ? t.resolved : true))) || '<div class="empty-note">No GitHub threads here.</div>')
+    return
+  }
   $('#comments-list').innerHTML =
+    tabs +
     `<div class="list-head">Pending (${pendingAll.length})</div>${commentItems(pendingAll, 'pending') || '<div class="empty-note">Nothing pending.</div>'}` +
     `<div class="list-head">Sent to Claude (${sentAll.length})${sentAll.length ? '<button class="btn invisible" data-act="clear-sent">Clear</button>' : ''}</div>${commentItems(sentAll, 'sent', new Map(pendingAll.filter(c => c.replyTo).map(c => [c.replyTo, c]))) || '<div class="empty-note">Comments you send stay here as a history.</div>'}`
   const toggle = document.querySelector('[data-toggle="show-sent"]')
@@ -1713,6 +1755,15 @@ function applyJump() {
     collapsed.delete(file.path)
     if (isViewed(file)) collapsed.add(`open:${file.path}`)
     rerenderFile(file.path)
+  }
+  if (target.threadId) {
+    const card = document.querySelector(`#diff .comment.gh[data-thread="${CSS.escape(target.threadId)}"]`)
+    if (card) {
+      window.scrollTo({ top: card.getBoundingClientRect().top + window.scrollY - $('#header').offsetHeight - 40 })
+      card.classList.add('flash')
+      setTimeout(() => card.classList.remove('flash'), 1600)
+      return
+    }
   }
   const cell = [...document.querySelectorAll('#diff td.ln[data-line]')].find(
     c => c.dataset.path === target.path && c.dataset.side === target.side && Number(c.dataset.line) === target.line,
@@ -2865,6 +2916,11 @@ document.addEventListener('click', event => {
   if (d.act === 'view') {
     $('#comments-panel').hidden = true
     setView(d.view)
+  }
+  if (d.act === 'comments-tab' || d.act === 'gh-filter') {
+    if (d.act === 'comments-tab') commentsTab = d.tab
+    else ghFilter = d.filter
+    renderCommentViews()
   }
   if (d.act === 'conversation-filter') {
     conversationFilter = d.filter

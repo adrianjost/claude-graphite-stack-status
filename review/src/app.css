@@ -1036,6 +1036,17 @@ table:not(.split) tr.thread > td {
   border-top: 0;
 }
 
+.comments-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 12px 0;
+}
+
+.comment.gh.flash {
+  outline: 2px solid var(--accent);
+}
+
 .list-head {
   display: flex;
   align-items: center;
