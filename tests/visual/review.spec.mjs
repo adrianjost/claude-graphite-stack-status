@@ -345,6 +345,26 @@ test.describe('conversations', () => {
     await expect(page.locator('[data-view="conversations"] .count')).toHaveCount(0)
   })
 
+  test('a conversation waiting for Claude can be dismissed and restored from the Conversations view', async ({ page }) => {
+    await seed(page)
+    await page.locator('[data-view="conversations"]').click()
+    await page.locator('[data-filter="waiting"]').click()
+    const waiting = page.locator('#conversations .conversation')
+    const before = await waiting.count()
+    expect(before).toBeGreaterThan(0)
+    await waiting.first().locator('[data-act="dismiss-conversation"]').click()
+    await expect(waiting).toHaveCount(before - 1)
+    await page.evaluate(() => localStorage.setItem('showDismissed', 'true'))
+    await page.reload()
+    await page.locator('[data-view="conversations"]').click()
+    await page.locator('[data-filter="waiting"]').click()
+    await expect(waiting).toHaveCount(before - 1)
+    await page.locator('[data-filter="all"]').click()
+    await page.locator('#conversations [data-act="dismiss-conversation"]', { hasText: 'Restore' }).click()
+    await page.locator('[data-filter="waiting"]').click()
+    await expect(waiting).toHaveCount(before)
+  })
+
   test('conversations fold by hand, stay folded after a reload and open again on news', async ({ page }) => {
     await seed(page)
     await page.locator('[data-view="conversations"]').click()

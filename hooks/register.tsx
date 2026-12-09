@@ -1518,15 +1518,18 @@ function trimReplies(map: Record<string, ReviewReply>) {
 }
 
 async function answerReview($: Engine, input: { fixed?: unknown; replies?: unknown }) {
+  // refTargets is lost on a plugin reload; the stored replies remember which comment each ref named
+  const stored = Object.entries(await read($, reviewReplies)).reverse()
+  const idOf = (ref: unknown) => (typeof ref === 'string' ? refTargets.get(ref)?.id ?? stored.find(([, r]) => r.ref === ref)?.[0] : undefined)
   const entries: [string, ReviewReply][] = []
   for (const ref of Array.isArray(input.fixed) ? input.fixed : []) {
-    const target = typeof ref === 'string' ? refTargets.get(ref) : undefined
-    if (target) entries.push([target.id, { status: 'fixed', text: undefined, ref }])
+    const id = idOf(ref)
+    if (id) entries.push([id, { status: 'fixed', text: undefined, ref }])
   }
   for (const item of Array.isArray(input.replies) ? input.replies : []) {
     const { ref, text } = (item ?? {}) as { ref?: unknown; text?: unknown }
-    const target = typeof ref === 'string' ? refTargets.get(ref) : undefined
-    if (target && typeof text === 'string' && text.trim()) entries.push([target.id, { status: 'replied', text: text.trim().slice(0, 1000), ref: ref as string }])
+    const id = idOf(ref)
+    if (id && typeof text === 'string' && text.trim()) entries.push([id, { status: 'replied', text: text.trim().slice(0, 1000), ref: ref as string }])
   }
   if (!entries.length) return { deny: 'No matching refs: use the refs from the review message, like c1.' }
   await update($, reviewReplies, map => {
@@ -2172,6 +2175,8 @@ export const register: Register = (on, options) => {
 
   on('session.start', async ($, e, next) => {
     const started = await next(e)
+    // numbering continues after a reload, so new refs don't reuse stored ones
+    for (const r of Object.values(await read($, reviewReplies))) refSeq = Math.max(refSeq, Number(r.ref?.slice(1)) || 0)
     void checkUpdate($)
     await $.command.register({
       name: 'stack',

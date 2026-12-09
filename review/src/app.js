@@ -2383,6 +2383,7 @@ function conversationCard(chain, key) {
       ${status}${root.dismissedAt ? '<span class="badge">Dismissed</span>' : ''}
       <span class="spacer"></span>
       ${chain.some(hasAnswer) ? readButton(key, unread, true) : ''}
+      <button class="btn invisible" data-act="dismiss-conversation" data-key="${esc(key)}" data-dismissed="${root.dismissedAt ? 0 : 1}">${root.dismissedAt ? 'Restore' : 'Dismiss'}</button>
       ${root.kind === 'summary' ? '' : `<button class="btn" data-jump="c${conversationJumps.length - 1}">Open in diff</button>`}
     </div>
     <div class="conversation-code" data-context="${esc(key)}"></div>
@@ -2483,6 +2484,17 @@ function toggleRead(key, read) {
   const chain = findChain(key)
   if (!chain) return
   markRead(chain, read)
+  renderAll()
+}
+
+function setDismissed(key, dismissed) {
+  const chain = findChain(key)
+  if (!chain) return
+  const ids = new Set(chain.map(c => c.id))
+  const list = sentOf(chain[0].branch)
+  const at = dismissed ? Date.now() : undefined
+  for (const c of list) if (ids.has(c.id)) c.dismissedAt = at
+  store(`sent:${chain[0].branch}`, list)
   renderAll()
 }
 
@@ -2935,6 +2947,7 @@ document.addEventListener('click', event => {
   }
   if (d.act === 'read-all') readAll()
   if (d.act === 'toggle-read') toggleRead(d.key, d.read === '1')
+  if (d.act === 'dismiss-conversation') setDismissed(d.key, d.dismissed === '1')
   if (d.act === 'conversation-reply') replyFromConversation(d.key, el)
   if (d.act === 'fold-conversation') {
     const chain = findChain(d.key)

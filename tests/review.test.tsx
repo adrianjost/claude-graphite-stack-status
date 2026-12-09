@@ -154,6 +154,19 @@ describe('page actions', () => {
     expect(last().replies).toMatchObject({ s: { status: 'replied', text: 'Yes, once CI is green.' }, a: { status: 'fixed' }, b: { status: 'replied', text: 'It was unused.' } })
   })
 
+  test('Claude can still answer refs from before a plugin reload', async ($, on) => {
+    // what a reload keeps: the stored replies, not the module's ref map
+    on('state.get', async ($, e, next) => {
+      const held = (await next(e)) as { value: { value?: Record<string, unknown>; version: number } }
+      if ((e as { key?: string }).key !== 'reviewReplies' || held.value.value) return held as never
+      return { value: { ...held.value, value: { old: { ref: 'c900' } } } } as never
+    })
+    const { last, clock } = await open($, on, REVIEW_STACK())
+    await $.tool.call({ tool: 'mcp__graphite-stack__review_reply', fixed: ['c900'] } as never)
+    await clock.advance(1_000)
+    expect(last().replies).toMatchObject({ old: { status: 'fixed' } })
+  })
+
   test('a GitHub thread sent from the page asks Claude to resolve it', async ($, on) => {
     const { act, eng } = await open($, on, REVIEW_STACK())
     await act({
