@@ -58,6 +58,20 @@ describe('band layout', () => {
     await ui.unmount()
   })
 
+  test('a branch without a PR shows its first commit’s title, or its name while it has no commit', async ($, on) => {
+    const world = clone(STACK)
+    delete world.prs!['adrian/parents-questions']
+    delete world.prs!['adrian/parents-gate']
+    world.branches.find(b => b.name === 'adrian/parents-questions')!.commits = ['✨ Ask the parents questions', '🐛 fix the order']
+    const { draw } = await start($, on, world)
+    const { ui, tree } = await draw()
+    expect(text(rowOf(tree, 'adrian/parents-questions')!)).toContain('✨ Ask the parents questions')
+    expect(text(rowOf(tree, 'adrian/parents-questions')!)).not.toContain('fix the order')
+    expect(text(rowOf(tree, 'adrian/parents-gate')!)).toContain('adrian/parents-gate')
+    expect(alignmentProblems(tree)).toEqual([])
+    await ui.unmount()
+  })
+
   test('one PR keeps the PR columns on every row', async ($, on) => {
     const world = clone(STACK)
     world.prs = { 'adrian/parents-gate': { number: 7, title: '✨ Only one' } }

@@ -1911,7 +1911,13 @@ async function refresh($: Engine, mode: Mode) {
       shaped.map(async row =>
         row.isTrunk || row.uncommittedOnly
           ? row
-          : { ...row, push: await pushState($, cwd, row.branch, row.pr), dirty: (row.isCurrent && dirty) || undefined },
+          : {
+              ...row,
+              push: await pushState($, cwd, row.branch, row.pr),
+              dirty: (row.isCurrent && dirty) || undefined,
+              // like Graphite, a branch without a PR goes by its first commit's title
+              title: row.pr || !row.parent ? undefined : (await run($, cwd, ['git', 'log', '--reverse', '--format=%s', `${row.parent}..${row.branch}`]))?.split('\n')[0] || undefined,
+            },
       ),
     )
 
@@ -2483,7 +2489,7 @@ export const register: Register = (on, options) => {
                 ) : row.uncommittedOnly ? (
                   <Button key={`open-${row.branch}`} plain dimColor label={`uncommitted changes on ${row.branch}`} onPress={() => void openReview($, row.branch)} />
                 ) : (
-                  <Button key={`open-${row.branch}`} plain dimColor label={row.branch} onPress={() => void openReview($, row.isTrunk ? s.branch : row.branch)} />
+                  <Button key={`open-${row.branch}`} plain dimColor label={row.title ?? row.branch} onPress={() => void openReview($, row.isTrunk ? s.branch : row.branch)} />
                 )}
               </Box>
               {row.needsRestack && s.source !== 'gh-stack' && (

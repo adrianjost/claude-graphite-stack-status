@@ -14,6 +14,8 @@ export type FakeBranch = {
   unpushed?: 'ahead' | 'rewritten'
   // what GitHub has for the branch, when it isn't `sha-<branch>`: after a push, the local `new-<branch>`
   remoteHead?: string
+  // commit titles, oldest first
+  commits?: string[]
 }
 
 export type FakePr = {
@@ -202,6 +204,7 @@ export function answer(world: World, argv: readonly string[]) {
     return rest[1] === trunk ? ok(`${sha(trunk)}\n`) : fail()
   }
   if (rest[0] === 'cat-file') return ok()
+  if (rest[0] === 'log' && rest[1] === '--reverse') return ok((branch(rest[3]!.split('..')[1]!)?.commits ?? []).join('\n'))
   if (rest[0] === 'merge-base' && rest[1] === '--is-ancestor') {
     const [a = '', b = ''] = rest.slice(2)
     const child = branch(b)

@@ -57,6 +57,8 @@ export type StackRow = {
   dirty?: boolean
   pr?: PrInfo
   diff?: { added: number; removed: number }
+  // the first commit's title, for a branch without a PR
+  title?: string
 }
 
 export type Settings = { excludeTests: boolean; showGraphite: boolean; showGithub: boolean; githubHost: string; graphiteUrl: string; ignoreChecks: string[] }
