@@ -810,6 +810,11 @@ tr.thread > td {
   font-size: 13px;
 }
 
+textarea {
+  field-sizing: content;
+  max-height: 50vh;
+}
+
 .composer textarea,
 #submit textarea {
   display: block;
@@ -2217,7 +2222,6 @@ body.commit-view #diff {
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 6px;
-  field-sizing: content;
   max-height: 240px;
   resize: vertical;
 }

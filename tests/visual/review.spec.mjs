@@ -450,6 +450,20 @@ test.describe('label picker', () => {
 })
 
 test.describe('reviewing', () => {
+  test('comment fields grow with their text up to half the window', async ({ page }) => {
+    await open(page)
+    const line = page.locator('#diff section.file[data-file="src/gate.ts"] td.ln[data-side="new"][data-line="1"]')
+    await line.hover()
+    await line.locator('.add-comment').click()
+    const field = page.locator('.composer textarea')
+    await field.fill(Array.from({ length: 12 }, (_, i) => `line ${i + 1}`).join('\n'))
+    const fits = () => field.evaluate(el => el.scrollHeight <= el.clientHeight + 1)
+    expect(await fits()).toBe(true)
+    await field.fill(Array.from({ length: 200 }, (_, i) => `line ${i + 1}`).join('\n'))
+    expect(await fits()).toBe(false)
+    expect((await field.boundingBox()).height).toBeLessThanOrEqual(page.viewportSize().height / 2 + 1)
+  })
+
   test('a line comment goes into one review sent to Claude', async ({ page }) => {
     await open(page)
     const line = page.locator('#diff section.file[data-file="src/gate.ts"] td.ln[data-side="new"][data-line="1"]')
