@@ -233,11 +233,13 @@ export type Recorder = {
   actionResults: Record<string, unknown>
   // calls to the desktop app's tools ($.mcp.call), e.g. ccd_pr bind_pr
   mcp: { server: string; tool: string; args: Record<string, unknown> }[]
+  // files the plugin wrote, kept in memory
+  files: Record<string, string>
 }
 
 // Wires the fake world beneath the plugin. Returns a recorder of every call.
 export function useWorld(on: On, world: () => World, options: { review?: boolean; release?: string; sleep?: (ms: number) => Promise<void> } = {}): Recorder {
-  const rec: Recorder = { calls: [], unknown: [], graphql: 0, reviewStates: [], pageActions: [], actionResults: {}, mcp: [] }
+  const rec: Recorder = { calls: [], unknown: [], graphql: 0, reviewStates: [], pageActions: [], actionResults: {}, mcp: [], files: {} }
   let actionId = 0
   on('process.run', (_, e) => {
     const argv = [...e.argv]
@@ -296,7 +298,14 @@ export function useWorld(on: On, world: () => World, options: { review?: boolean
     if (e.tool === 'get_status' && bound) return { value: { content: [{ type: 'text', text: JSON.stringify({ otherBoundPrs: bound }) }] } } as never
     return { value: { isError: true, content: [] } }
   })
-  on('fs.read', (_, e) => (e.path.endsWith('plugin.json') ? { value: JSON.stringify({ version: '3.0.0' }) } : { deny: 'no files in tests' }))
+  on('fs.read', (_, e) =>
+    e.path.endsWith('plugin.json') ? { value: JSON.stringify({ version: '3.0.0' }) } : e.path in rec.files ? { value: rec.files[e.path]! } : { deny: 'no files in tests' },
+  )
+  on('fs.write', (_, e) => {
+    rec.files[e.path] = e.text
+    return { value: undefined }
+  })
+  on('env.get', (_, e) => (e.name === 'HOME' ? { value: '/home/test' } : { value: undefined }))
   return rec
 }
 

@@ -1517,6 +1517,52 @@ function trimReplies(map: Record<string, ReviewReply>) {
   return map
 }
 
+// One JSON line per comment sent and per answer from Claude, kept across sessions to look for review patterns.
+async function historyPath($: Engine) {
+  return `${await $.env.get('HOME')}/.claude/graphite-stack/review-history/${new Date(await $.clock.now()).toISOString().slice(0, 7)}.jsonl`
+}
+
+let historyWrite = Promise.resolve()
+function recordHistory($: Engine, entries: Record<string, unknown>[]) {
+  if (!entries.length) return historyWrite
+  historyWrite = historyWrite.then(async () => {
+    const path = await historyPath($)
+    const before = await $.fs.read(path).catch(() => '')
+    await $.fs.write(path, before + entries.map(entry => JSON.stringify(entry) + '\n').join(''))
+  }).catch(() => {})
+  return historyWrite
+}
+
+async function recordComments($: Engine, action: ReviewAction, rows: StackRow[], refs: string[]) {
+  const refOf = new Map(refs.map(ref => [refTargets.get(ref)?.id, ref]))
+  const at = new Date(await $.clock.now()).toISOString()
+  const repo = await $.session.cwd()
+  const pr = rows.find(row => row.branch === action.branch)?.pr?.number
+  await recordHistory(
+    $,
+    action.comments
+      .filter(c => (c.branch ?? action.branch) === action.branch)
+      .map(c => ({
+        type: 'comment',
+        at,
+        repo,
+        branch: action.branch,
+        pr,
+        ref: c.id === undefined ? undefined : refOf.get(String(c.id)),
+        kind: c.kind ?? 'line',
+        path: c.path,
+        start: c.start,
+        line: c.line,
+        side: c.side,
+        code: c.code ?? c.quote,
+        text: c.text,
+        note: c.note,
+        replyTo: c.parentRef,
+        thread: c.thread?.url,
+      })),
+  )
+}
+
 async function answerReview($: Engine, input: { fixed?: unknown; replies?: unknown }) {
   // refTargets is lost on a plugin reload; the stored replies remember which comment each ref named
   const stored = Object.entries(await read($, reviewReplies)).reverse()
@@ -1538,6 +1584,8 @@ async function answerReview($: Engine, input: { fixed?: unknown; replies?: unkno
     return trimReplies(next)
   })
   schedulePushReview($)
+  const at = new Date(await $.clock.now()).toISOString()
+  void recordHistory($, entries.map(([, entry]) => ({ type: 'answer', at, ref: entry.ref, status: entry.status, text: entry.text })))
   return { result: 'ok' }
 }
 
@@ -1664,8 +1712,10 @@ async function pollReviewActions($: Engine, port: number) {
         requestRefresh($, 'force')
       }
       if (!handled.has(action.id) && action.type === 'review' && action.comments.length) {
-        const { text, refs } = reviewPrompt(action, (await read($, snapshot)).rows)
+        const rows = (await read($, snapshot)).rows
+        const { text, refs } = reviewPrompt(action, rows)
         await storeRefs($, refs)
+        void recordComments($, action, rows, refs)
         await queuePrompt($, text, action.branch, refs)
         results[action.id] = { ok: true, data: { queued: turnRunning } }
       }
@@ -2180,7 +2230,7 @@ export const register: Register = (on, options) => {
     void checkUpdate($)
     await $.command.register({
       name: 'stack',
-      description: 'Show or hide the code changes above the prompt',
+      description: 'Show or hide the code changes above the prompt; `/stack conversation-history` prints where your review comments are kept',
     })
     await $.tool
       .register({
@@ -2208,7 +2258,8 @@ export const register: Register = (on, options) => {
     return started
   })
 
-  on('command.run', { command: 'stack' }, async $ => {
+  on('command.run', { command: 'stack' }, async ($, e) => {
+    if (e.args.trim() === 'conversation-history') return { text: `Your review comments and Claude's answers, one JSON line each, are kept per month in:\n${await historyPath($)}` }
     const hidden = await update($, isHidden, h => !h)
     if (!hidden) void refresh($, 'force')
 

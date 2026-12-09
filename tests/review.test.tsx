@@ -167,6 +167,23 @@ describe('page actions', () => {
     expect(last().replies).toMatchObject({ old: { status: 'fixed' } })
   })
 
+  test('sent comments and Claude’s answers are kept in a monthly history file that /stack conversation-history names', async ($, on) => {
+    const { act, rec, clock } = await open($, on, REVIEW_STACK())
+    await act({ type: 'review', branch: 'adrian/parents-gate', comments: [{ id: 'a', path: 'src/feature.ts', line: 3, side: 'new', text: 'Rename this', code: 'const x = 1' }] })
+    await clock.advance(1_000)
+    const path = Object.keys(rec.files)[0]!
+    expect(path).toMatch(/^\/home\/test\/\.claude\/graphite-stack\/review-history\/\d{4}-\d{2}\.jsonl$/)
+    const [comment] = rec.files[path]!.trim().split('\n').map(line => JSON.parse(line))
+    expect(comment).toMatchObject({ type: 'comment', branch: 'adrian/parents-gate', pr: 31188, kind: 'line', path: 'src/feature.ts', line: 3, code: 'const x = 1', text: 'Rename this' })
+
+    await $.tool.call({ tool: 'mcp__graphite-stack__review_reply', replies: [{ ref: comment.ref, text: 'Renamed to count.' }] } as never)
+    await clock.advance(1_000)
+    expect(rec.files[path]!.trim().split('\n').map(line => JSON.parse(line))[1]).toMatchObject({ type: 'answer', ref: comment.ref, status: 'replied', text: 'Renamed to count.' })
+
+    const shown = (await $.command.run({ command: 'stack', args: 'conversation-history' } as never)) as { text?: string }
+    expect(shown.text).toContain(path)
+  })
+
   test('a GitHub thread sent from the page asks Claude to resolve it', async ($, on) => {
     const { act, eng } = await open($, on, REVIEW_STACK())
     await act({
