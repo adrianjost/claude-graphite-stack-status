@@ -1300,8 +1300,8 @@ function renderDescriptionThreads() {
   })
   if (prefs.showSent) {
     sent.forEach(c => {
-      if (c.kind !== 'description' || !shown(c)) return
-      html += `<div class="${sentClass(c)}"><div class="comment-head"><strong>You</strong><span class="badge sent">Sent to Claude</span>${answerBadge(c)}${c.dismissedAt ? '<span class="badge">Dismissed</span>' : ''}<span>${esc(timeAgo(c.sentAt))}</span><span class="spacer"></span>
+      if ((c.kind !== 'description' && c.kind !== 'summary') || !shown(c)) return
+      html += `<div class="${sentClass(c)}"><div class="comment-head"><strong>You</strong>${c.kind === 'summary' ? '<span>overall review</span>' : ''}<span class="badge sent">Sent to Claude</span>${answerBadge(c)}${c.dismissedAt ? '<span class="badge">Dismissed</span>' : ''}<span>${esc(timeAgo(c.sentAt))}</span><span class="spacer"></span>
         ${dismissButton(c)}</div>
         <div class="comment-body">${quote(c.quote)}${esc(c.text)}</div>${answerBlock(c)}</div>`
     })
@@ -1740,11 +1740,7 @@ function renderCommentViews() {
 function applyJump() {
   const target = pendingJump
   if (!target || target.branch !== selected) return
-  if (target.kind === 'summary') {
-    pendingJump = null
-    return
-  }
-  if (target.kind === 'description') {
+  if (target.kind === 'description' || target.kind === 'summary') {
     pendingJump = null
     $('#description').scrollIntoView({ block: 'start' })
     return
@@ -2386,7 +2382,7 @@ function conversationCard(chain, key) {
       <span class="spacer"></span>
       ${chain.some(hasAnswer) ? readButton(key, unread, true) : ''}
       <button class="btn invisible" data-act="dismiss-conversation" data-key="${esc(key)}" data-dismissed="${root.dismissedAt ? 0 : 1}">${root.dismissedAt ? 'Restore' : 'Dismiss'}</button>
-      ${root.kind === 'summary' ? '' : `<button class="btn" data-jump="c${conversationJumps.length - 1}">Open in diff</button>`}
+      <button class="btn" data-jump="c${conversationJumps.length - 1}">Open in diff</button>
     </div>
     <div class="conversation-code" data-context="${esc(key)}"></div>
     ${msgs}${reply}

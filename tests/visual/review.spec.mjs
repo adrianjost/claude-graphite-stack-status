@@ -379,6 +379,25 @@ test.describe('conversations', () => {
     await expect(waiting).toHaveCount(before)
   })
 
+  test('an overall review comment and Claude’s answer show under the PR description, and Conversations jumps there', async ({ page }) => {
+    await open(page)
+    const at = Date.parse('2026-01-01T02:00:00Z')
+    await page.evaluate(
+      at => localStorage.setItem('sent:adrian/parents-gate', JSON.stringify([
+        { id: 9, kind: 'summary', path: 'Review', side: 'new', line: 0, text: 'Overall this needs fewer magic numbers.', sentAt: at, answeredAt: at + 60_000, answer: { ref: 'c1', status: 'replied', text: 'Moved them into named constants.' } },
+      ])),
+      at,
+    )
+    await page.reload()
+    const threads = page.locator('#description .description-threads')
+    await expect(threads).toContainText('overall review')
+    await expect(threads).toContainText('Overall this needs fewer magic numbers.')
+    await expect(threads).toContainText('Moved them into named constants.')
+    await page.locator('[data-view="conversations"]').click()
+    await page.locator('#conversations .conversation', { hasText: 'fewer magic numbers' }).getByRole('button', { name: 'Open in diff' }).click()
+    await expect(page.locator('#description')).toBeInViewport()
+  })
+
   test('conversations fold by hand, stay folded after a reload and open again on news', async ({ page }) => {
     await seed(page)
     await page.locator('[data-view="conversations"]').click()
