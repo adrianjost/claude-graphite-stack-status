@@ -1523,6 +1523,7 @@ async function historyPath($: Engine) {
   return `${await $.env.get('HOME')}/.claude/graphite-stack/review-history/${new Date(await $.clock.now()).toISOString().slice(0, 7)}.jsonl`
 }
 
+const HISTORY_CONTEXT = 15
 let historyWrite = Promise.resolve()
 function recordHistory($: Engine, entries: Record<string, unknown>[]) {
   if (!entries.length) return historyWrite
@@ -1538,12 +1539,28 @@ async function recordComments($: Engine, action: ReviewAction, rows: StackRow[],
   const refOf = new Map(refs.map(ref => [refTargets.get(ref)?.id, ref]))
   const at = new Date(await $.clock.now()).toISOString()
   const repo = await $.session.cwd()
-  const pr = rows.find(row => row.branch === action.branch)?.pr?.number
+  const row = rows.find(row => row.branch === action.branch)
+  const pr = row?.pr?.number
+  // branches are often deleted before the history is read, so keep the code around each comment
+  const files = new Map<string, Promise<string[] | undefined>>()
+  const snapshot = (c: ReviewAction['comments'][number]) => {
+    if (!c.path || !c.line) return undefined
+    const rev = c.side === 'old' ? row?.parent : action.branch
+    if (!rev) return undefined
+    const key = `${rev}:${c.path}`
+    if (!files.has(key))
+      files.set(key, $.process.run(['git', 'show', key], { cwd: repo, timeoutMs: 10_000 }).then(r => (r.exitCode === 0 ? r.stdout.split('\n') : undefined), () => undefined))
+    return files.get(key)!.then(lines => {
+      if (!lines) return undefined
+      const from = Math.max(1, (c.start ?? c.line!) - HISTORY_CONTEXT)
+      return { from, code: lines.slice(from - 1, c.line! + HISTORY_CONTEXT).join('\n') }
+    })
+  }
+  const comments = action.comments.filter(c => (c.branch ?? action.branch) === action.branch)
+  const contexts = await Promise.all(comments.map(snapshot))
   await recordHistory(
     $,
-    action.comments
-      .filter(c => (c.branch ?? action.branch) === action.branch)
-      .map(c => ({
+    comments.map((c, i) => ({
         type: 'comment',
         at,
         repo,
@@ -1556,6 +1573,7 @@ async function recordComments($: Engine, action: ReviewAction, rows: StackRow[],
         line: c.line,
         side: c.side,
         code: c.code ?? c.quote,
+        context: contexts[i],
         text: c.text,
         note: c.note,
         replyTo: c.parentRef,

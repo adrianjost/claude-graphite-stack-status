@@ -175,6 +175,9 @@ describe('page actions', () => {
     expect(path).toMatch(/^\/home\/test\/\.claude\/graphite-stack\/review-history\/\d{4}-\d{2}\.jsonl$/)
     const [comment] = rec.files[path]!.trim().split('\n').map(line => JSON.parse(line))
     expect(comment).toMatchObject({ type: 'comment', branch: 'adrian/parents-gate', pr: 31188, kind: 'line', path: 'src/feature.ts', line: 3, code: 'const x = 1', text: 'Rename this' })
+    expect(comment.context.from).toBe(1)
+    expect(comment.context.code.split('\n')).toHaveLength(18)
+    expect(comment.context.code).toContain('adrian/parents-gate:src/feature.ts line 18')
 
     await $.tool.call({ tool: 'mcp__graphite-stack__review_reply', replies: [{ ref: comment.ref, text: 'Renamed to count.' }] } as never)
     await clock.advance(1_000)
