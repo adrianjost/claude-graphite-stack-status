@@ -497,6 +497,25 @@ test.describe('reviewing', () => {
     expect((await field.boundingBox()).height).toBeLessThanOrEqual(page.viewportSize().height / 2 + 1)
   })
 
+  test('⌘↵ adds a comment to the review and ⇧⌘↵ sends it to Claude now, as the buttons show', async ({ page }) => {
+    await open(page)
+    const comment = async (file, text) => {
+      const line = page.locator(`#diff section.file[data-file="${file}"] td.ln[data-side="new"][data-line="1"]`).first()
+      await line.hover()
+      await line.locator('.add-comment').click()
+      await page.locator('.composer textarea').fill(text)
+    }
+    await comment('src/gate.ts', 'Into the review')
+    await expect(page.locator('.composer [data-act="save"] kbd')).toHaveText(/↵/)
+    await expect(page.locator('.composer [data-act="send-now"] kbd')).toHaveText(/⇧.*↵/)
+    await page.keyboard.press('ControlOrMeta+Enter')
+    await expect(page.locator('[data-act="review"] .count')).toHaveText('1')
+    expect((await actions()).filter(a => a.type === 'review')).toEqual([])
+    await comment('src/feature.ts', 'Straight to Claude')
+    await page.keyboard.press('ControlOrMeta+Shift+Enter')
+    await expect.poll(async () => (await actions()).filter(a => a.type === 'review')).toEqual([expect.objectContaining({ comments: [expect.objectContaining({ text: 'Straight to Claude' })] })])
+  })
+
   test('a line comment goes into one review sent to Claude', async ({ page }) => {
     await open(page)
     const line = page.locator('#diff section.file[data-file="src/gate.ts"] td.ln[data-side="new"][data-line="1"]')

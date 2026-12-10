@@ -917,6 +917,13 @@ textarea {
   border-color: color-mix(in srgb, var(--warn) 40%, transparent);
 }
 
+.btn kbd {
+  margin-left: 6px;
+  font: inherit;
+  font-size: 11px;
+  opacity: 0.65;
+}
+
 .hint {
   margin-right: auto;
   align-self: center;

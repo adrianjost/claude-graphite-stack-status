@@ -38,6 +38,12 @@ const stored = (key, fallback) => {
     return fallback
   }
 }
+const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+'
+const kbd = keys => `<kbd aria-hidden="true">${keys.replace('⌘', MOD)}</kbd>`
+const SAVE_KEY = kbd('⌘↵')
+const SEND_KEY = kbd('⇧⌘↵')
+for (const el of document.querySelectorAll('kbd[data-mod]')) el.textContent = el.textContent.replace('⌘', MOD)
+
 const store = (key, value) => {
   try {
     if (value === undefined || value === false) localStorage.removeItem(key)
@@ -423,10 +429,10 @@ function composerBox(composer) {
   const reply = !!composer.replyTo
   return `<div class="composer" data-box="${esc(boxKey(composer))}">
     <textarea placeholder="${reply ? 'Reply to Claude…' : `Leave a comment for Claude on ${rangeLabel(composer)}…`}">${esc(composer.text ?? '')}</textarea>
-    <div class="actions">${composer.side === 'new' && !reply && !isFile(composer) ? '<button class="btn invisible" data-act="suggest" title="Suggest a replacement for the selected lines">± Suggest change</button>' : ''}<span class="muted hint">⌘↵ to save · Esc to cancel</span>
+    <div class="actions">${composer.side === 'new' && !reply && !isFile(composer) ? '<button class="btn invisible" data-act="suggest" title="Suggest a replacement for the selected lines">± Suggest change</button>' : ''}<span class="muted hint">Esc to cancel</span>
       <button class="btn" data-act="cancel">Cancel</button>
-      <button class="btn" data-act="send-now" title="Send just this comment to Claude now, without the rest of the review">Send to Claude now</button>
-      <button class="btn primary" data-act="save">${reply ? 'Add to review' : composer.existing ? 'Update comment' : 'Add comment'}</button></div>
+      <button class="btn" data-act="send-now" title="Send just this comment to Claude now, without the rest of the review">Send to Claude now${SEND_KEY}</button>
+      <button class="btn primary" data-act="save">${reply ? 'Add to review' : composer.existing ? 'Update comment' : 'Add comment'}${SAVE_KEY}</button></div>
     </div>`
 }
 
@@ -688,11 +694,11 @@ function noteBox(thread, inReview) {
   const id = `data-thread="${esc(thread.id)}"`
   return `<div class="composer thread-note" ${id}>
     <textarea placeholder="Reply on GitHub or add guidance for Claude (optional)…">${esc(note.text)}</textarea>
-    <div class="actions"><span class="muted hint">⌘↵ to add · Esc to cancel</span>
+    <div class="actions"><span class="muted hint">Esc to cancel</span>
       <button class="btn" data-thread-act="note-cancel" ${id}>Cancel</button>
       <button class="btn" data-thread-act="note-reply" ${id} title="Post this text as a reply on GitHub">Reply on GitHub</button>
-      <button class="btn" data-thread-act="note-fix" ${id} title="Send just this thread to Claude to fix and resolve now">Fix now</button>
-      <button class="btn primary" data-thread-act="note-add" ${id}>${inReview ? 'Update' : 'Add to review'}</button></div>
+      <button class="btn" data-thread-act="note-fix" ${id} title="Send just this thread to Claude to fix and resolve now">Fix now${SEND_KEY}</button>
+      <button class="btn primary" data-thread-act="note-add" ${id}>${inReview ? 'Update' : 'Add to review'}${SAVE_KEY}</button></div>
     </div>`
 }
 
@@ -1309,10 +1315,10 @@ function renderDescriptionThreads() {
   if (describing) {
     html += `<div class="composer">${describing.quote ? `<blockquote>${esc(describing.quote)}</blockquote>` : ''}
       <textarea placeholder="Feedback on the PR description for Claude…">${esc(describing.text ?? '')}</textarea>
-      <div class="actions"><span class="muted hint">⌘↵ to save · Esc to cancel</span>
+      <div class="actions"><span class="muted hint">Esc to cancel</span>
         <button class="btn" data-act="describe-cancel">Cancel</button>
-        <button class="btn" data-act="describe-send" title="Send just this comment to Claude now, without the rest of the review">Send to Claude now</button>
-        <button class="btn primary" data-act="describe-save">${describing.index === undefined ? 'Add comment' : 'Update comment'}</button></div></div>`
+        <button class="btn" data-act="describe-send" title="Send just this comment to Claude now, without the rest of the review">Send to Claude now${SEND_KEY}</button>
+        <button class="btn primary" data-act="describe-save">${describing.index === undefined ? 'Add comment' : 'Update comment'}${SAVE_KEY}</button></div></div>`
   }
   box.innerHTML = html
   box.hidden = !html
@@ -2370,7 +2376,7 @@ function conversationCard(chain, key) {
   const reply = root.dismissedAt
     ? ''
     : `<div class="conversation-reply"><textarea data-reply-key="${esc(key)}" rows="1" placeholder="Reply to Claude…">${esc(conversationDrafts.get(key) ?? '')}</textarea>
-        <button class="btn" data-act="conversation-reply" data-key="${esc(key)}" title="⌘↵">Send to Claude</button></div>`
+        <button class="btn" data-act="conversation-reply" data-key="${esc(key)}" >Send to Claude${SAVE_KEY}</button></div>`
   const folded = isFolded(chain, key)
   return `<article class="conversation${unread ? ' unread' : ''}${folded ? ' folded' : ''}" data-read-key="${esc(key)}">
     <div class="conversation-head" data-act="fold-conversation" data-key="${esc(key)}">
@@ -3112,6 +3118,11 @@ document.addEventListener('keydown', event => {
   }
   if (event.target.closest('#picker input')) {
     if (event.key === 'Escape') closePicker()
+    return
+  }
+  if (event.key === 'Enter' && event.shiftKey && (event.metaKey || event.ctrlKey) && event.target.closest('.composer textarea')) {
+    event.preventDefault()
+    event.target.closest('.composer').querySelector('[data-act="send-now"], [data-act="describe-send"], [data-thread-act="note-fix"]')?.click()
     return
   }
   if (event.target.closest('#description .composer textarea')) {
