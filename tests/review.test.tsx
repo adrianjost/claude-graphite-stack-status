@@ -185,6 +185,8 @@ describe('page actions', () => {
 
     const shown = (await $.command.run({ command: 'stack', args: 'conversation-history' } as never)) as { text?: string }
     expect(shown.text).toContain(path)
+    const help = (await $.command.run({ command: 'stack', args: 'help' } as never)) as { text?: string }
+    expect(help.text).toContain('/stack conversation-history')
   })
 
   test('a GitHub thread sent from the page asks Claude to resolve it', async ($, on) => {

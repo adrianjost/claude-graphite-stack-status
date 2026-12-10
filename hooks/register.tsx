@@ -2256,6 +2256,7 @@ export const register: Register = (on, options) => {
     await $.command.register({
       name: 'stack',
       description: 'Show or hide the code changes above the prompt; `/stack conversation-history` prints where your review comments are kept',
+      argumentHint: '[conversation-history]',
     })
     await $.tool
       .register({
@@ -2284,7 +2285,9 @@ export const register: Register = (on, options) => {
   })
 
   on('command.run', { command: 'stack' }, async ($, e) => {
-    if (e.args.trim() === 'conversation-history') return { text: `Your review comments and Claude's answers, one JSON line each, are kept per month in:\n${await historyPath($)}` }
+    const arg = e.args.trim()
+    if (arg && arg !== 'conversation-history') return { text: 'Usage:\n  /stack — show or hide the code changes above the prompt\n  /stack conversation-history — print where your review comments are kept' }
+    if (arg === 'conversation-history') return { text: `Your review comments and Claude's answers, one JSON line each, are kept per month in:\n${await historyPath($)}` }
     const hidden = await update($, isHidden, h => !h)
     if (!hidden) void refresh($, 'force')
 
