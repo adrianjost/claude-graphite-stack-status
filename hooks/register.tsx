@@ -1080,6 +1080,7 @@ async function pushReview($: Engine) {
       push: row.push,
       dirty: row.dirty,
       diff: row.diff,
+      title: row.title,
       lane: laneSvg(row.lane, s.columns, row.branch, row.pr ? prDot(row.pr) : undefined, owner => behind.has(owner), row.isCurrent).source,
       pr: row.pr && {
         number: row.pr.number,

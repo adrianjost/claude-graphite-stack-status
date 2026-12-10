@@ -167,6 +167,20 @@ test.describe('looks', () => {
     await expect(marked).toHaveAttribute('data-goto', other)
   })
 
+  test('a branch without a PR shows its first commit’s title, with the branch on hover', async ({ page }) => {
+    const state = stateOf('graphite')
+    const row = state.rows.find(r => r.branch === 'adrian/parents-questions')
+    delete row.pr
+    row.title = '✨ Ask the parents questions'
+    server = await startServer(repos.stack)
+    await api(server.base, '/state', state)
+    await page.goto(`${server.base}/?t=${TOKEN}#branch=adrian%2Fparents-questions`)
+    const item = page.locator('#stack .row[data-branch="adrian/parents-questions"]')
+    await expect(item).toContainText('✨ Ask the parents questions')
+    await expect(item).toHaveAttribute('title', 'adrian/parents-questions')
+    await expect(page.locator('#header h1')).not.toHaveText('adrian/parents-questions')
+  })
+
   test('browsing single commits', async ({ page }) => {
     await open(page)
     await page.locator('#commits .commit', { hasText: 'open the gate at 16' }).click()

@@ -981,7 +981,9 @@ function renderStack() {
         : ''
       const title = pr
         ? `<span class="num">#${pr.number}</span><span class="title">${esc(pr.title)}</span>`
-        : `<span class="title ${row.isTrunk ? '' : 'branch'}">${esc(row.branch)}</span>`
+        : row.title
+          ? `<span class="title">${esc(row.title)}</span>`
+          : `<span class="title ${row.isTrunk ? '' : 'branch'}">${esc(row.branch)}</span>`
       const classes = ['row', row.isTrunk ? 'trunk' : '', row.branch === selected ? 'selected' : ''].join(' ')
       return `<div class="${classes}" data-branch="${esc(row.branch)}" title="${esc(row.branch)}">${row.lane.replace('>', `><title>${esc(laneTip(row))}</title>`)}${title}${
         row.needsRestack ? `<span class="restack" title="Needs a restack: not based on its parent's latest commit">↻</span>` : ''
@@ -1456,7 +1458,7 @@ function renderHeader() {
       </span>`
     : current?.draft?.title && current.branch === row.branch
       ? esc(current.draft.title)
-      : esc(row.branch)
+      : esc(row.title ?? row.branch)
   const base = current?.parent ?? (prefs.compare === 'trunk' ? state.trunk : row.parent)
   const totals = files.reduce((sum, f) => ({ added: sum.added + f.added, removed: sum.removed + f.removed }), { added: 0, removed: 0 })
   const order = stackRows()
