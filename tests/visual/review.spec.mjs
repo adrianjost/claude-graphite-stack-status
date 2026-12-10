@@ -270,6 +270,26 @@ test.describe('buttons that ask Claude', () => {
     await expect.poll(actions).toEqual([expect.objectContaining({ type: 'submit-branch', branch: 'adrian/parents-questions' })])
   })
 
+  test('submit as draft PR keeps showing they are queued while the page updates', async ({ page }) => {
+    await open(page, { branch: 'adrian/parents-questions' })
+    const submit = page.locator('[data-act="submit-branch"]')
+    await submit.click()
+    await api(server.base, '/state', { ...stateOf('graphite'), updatedAt: Date.now() })
+    await page.waitForTimeout(1500)
+    await expect(submit).toHaveText('Asking Claude…')
+    await expect(submit).toBeDisabled()
+  })
+
+  test('ready and draft buttons keep showing they are queued while the page updates', async ({ page }) => {
+    await open(page)
+    const ready = page.locator('[data-act="pr-ready"]')
+    await ready.click()
+    await api(server.base, '/state', { ...stateOf('graphite'), updatedAt: Date.now() + 1 })
+    await page.waitForTimeout(1500)
+    await expect(ready).toHaveText('Converting…')
+    await expect(ready).toBeDisabled()
+  })
+
   test('convert to draft sends a pr-ready action', async ({ page }) => {
     await open(page)
     await page.locator('[data-act="pr-ready"]').click()

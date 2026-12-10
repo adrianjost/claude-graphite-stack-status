@@ -1516,6 +1516,7 @@ function renderHeader() {
       <button class="btn" data-act="comments" title="All comments">Comments</button>
       <button class="btn primary" data-act="review">Review${pendingCount() ? ` <span class="count">${pendingCount()}</span>` : ''}</button>
     </div>`
+  showBusy()
   renderViewTabs()
   paintLabels()
   document.documentElement.style.setProperty('--header-height', `${$('#header').offsetHeight}px`)
@@ -2048,49 +2049,48 @@ async function waitForDelivery(id, seconds = 60) {
 
 const submitLabel = () => (state.untracked ? 'Open draft PR' : 'Submit as draft PR')
 
+// labels of header buttons waiting for Claude Code, kept across header redraws
+const busy = new Map()
+const busyKey = button => `${button.dataset.act}:${button.dataset.number ?? selected}`
+function setBusy(key, text) {
+  if (text) busy.set(key, text)
+  else busy.delete(key)
+  renderHeader()
+}
+function showBusy() {
+  for (const button of $('#header').querySelectorAll('[data-act]')) {
+    const text = busy.get(busyKey(button))
+    if (!text) continue
+    button.textContent = text
+    button.disabled = true
+  }
+}
+
 async function askClaude(button, type) {
-  const label = button.textContent
-  button.disabled = true
-  button.textContent = 'Asking Claude…'
-  const result = await runAction({ type, branch: selected }).catch(() => null)
-  button.textContent = !result?.ok
-    ? (result?.message ?? 'Claude Code did not answer')
-    : result.data?.queued
-      ? 'Queued for Claude ✓'
-      : 'Sent to Claude ✓'
-  setTimeout(() => {
-    if (!button.isConnected) return
-    button.disabled = false
-    button.textContent = label
-  }, 5000)
+  const key = busyKey(button)
+  const branch = selected
+  setBusy(key, 'Asking Claude…')
+  const result = await runAction({ type, branch }).catch(() => null)
+  setBusy(
+    key,
+    !result?.ok ? (result?.message ?? 'Claude Code did not answer') : result.data?.queued ? 'Queued for Claude ✓' : 'Sent to Claude ✓',
+  )
+  setTimeout(() => setBusy(key), 5000)
 }
 
 async function setReady(button) {
+  const key = busyKey(button)
   const ready = button.dataset.ready === 'true'
-  const original = button.textContent
-  button.disabled = true
-  button.textContent = ready ? 'Marking ready…' : 'Converting…'
+  setBusy(key, ready ? 'Marking ready…' : 'Converting…')
+  let text = 'Failed'
   try {
-    const { id } = await api('/action', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ type: 'pr-ready', number: Number(button.dataset.number), ready }),
-    })
-    const result = await waitForDelivery(id)
-    if (!result) button.textContent = 'Waiting for Claude Code…'
-    else if (!result.ok) {
-      button.textContent = 'Failed'
-      button.title = result.message ?? ''
-      $('#notice').textContent = `GitHub refused the change: ${result.message ?? 'unknown error'}`
-    } else button.textContent = ready ? 'Ready ✓' : 'Draft ✓'
-  } catch {
-    button.textContent = 'Failed'
-  }
-  setTimeout(() => {
-    if (!button.isConnected) return
-    button.disabled = false
-    button.textContent = original
-  }, 4000)
+    const result = await runAction({ type: 'pr-ready', number: Number(button.dataset.number), ready })
+    if (!result) text = 'Waiting for Claude Code…'
+    else if (!result.ok) $('#notice').textContent = `GitHub refused the change: ${result.message ?? 'unknown error'}`
+    else text = ready ? 'Ready ✓' : 'Draft ✓'
+  } catch {}
+  setBusy(key, text)
+  setTimeout(() => setBusy(key), 4000)
 }
 
 function finishReview(pendingAll) {
