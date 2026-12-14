@@ -939,16 +939,20 @@ async function stackAction($: Engine, branch?: string) {
   if (await read($, working)) return
   const label = branch ? `Restacking ${branch}…` : 'Syncing with main…'
   await update($, working, () => label)
-  const isGh = (await read($, snapshot)).source === 'gh-stack'
+  const held = await read($, snapshot)
+  const isGh = held.source === 'gh-stack'
+  // only this session's branches: gt sync alone would pull and restack every branch in the repo
+  const shown = held.rows.filter(row => !row.isTrunk && !row.uncommittedOnly)
+  const scope = (branch ? [branch] : shown.map(row => row.branch)).map(name => `\`${name}\``).join(', ')
   const handOff = (reason: string) =>
     void $.prompt.submit({
       text: isGh
         ? `${reason} Bring my GitHub stack up to date with origin/main and push it: run \`gh stack sync\`. ` +
           'If it stops on a conflict, run `gh stack rebase`, resolve the conflicts (`gh stack rebase --continue` after each), then `gh stack push`. ' +
           'Switch back to the branch I was on afterwards and tell me what changed.'
-        : `${reason} Bring my Graphite stack up to date with origin/main: run \`gt sync\` (accept updating trunk and ` +
-          'deleting merged branches), then `gt restack`, resolving any conflicts (`gt continue` after each). ' +
-          "Switch back to the branch I was on afterwards, don't push anything, and tell me what changed.",
+        : `${reason} Bring my Graphite stack up to date with origin/main: run \`gt sync --no-restack --delete-all\`, then ` +
+          `\`gt restack --upstack --branch <branch>\` for the bottom of each stack among ${scope}, resolving any conflicts (\`gt continue\` after each). ` +
+          "Don't restack or touch any other branch. Switch back to the branch I was on afterwards, don't push anything, and tell me what changed.",
       asUser: true,
     })
   try {
@@ -957,13 +961,18 @@ async function stackAction($: Engine, branch?: string) {
     const dirty = await run($, cwd, ['git', 'status', '--porcelain', '--untracked-files=no'])
     if (dirty) return handOff('The working tree has uncommitted changes, so the graphite-stack plugin did not sync on its own.')
 
-    const steps = isGh
+    const exists = async (name: string) => !!(await run($, cwd, ['git', 'rev-parse', '--verify', '--quiet', `refs/heads/${name}`]))
+    const restacks = async () => {
+      if (branch) return [['gt', 'restack', '--upstack', '--no-interactive', '--branch', branch]]
+      // sync deletes merged branches, so the stack bottoms are found after it
+      const kept = (await Promise.all(shown.map(async row => ((await exists(row.branch)) ? row : undefined)))).filter(row => !!row)
+      const names = new Set(kept.map(row => row.branch))
+      return kept.filter(row => !row.parent || !names.has(row.parent)).map(row => ['gt', 'restack', '--upstack', '--no-interactive', '--branch', row.branch])
+    }
+    const steps: (string[] | (() => Promise<string[][]>))[] = isGh
       ? [['gh', 'stack', 'sync']]
-      : [
-          ['gt', 'sync', '--force', '--no-interactive'],
-          ['gt', 'restack', '--no-interactive', ...(branch ? ['--branch', branch] : [])],
-        ]
-    for (const argv of steps) {
+      : [['gt', 'sync', '--no-restack', '--delete-all', '--no-interactive'], restacks]
+    for (const step of steps) for (const argv of typeof step === 'function' ? await step() : [step]) {
       const result = await exec($, cwd, argv, STACK_ACTION_TIMEOUT_MS)
       if (result.exitCode === 0) continue
       const output = `${result.stdout}\n${result.stderr}`.trim().split('\n').slice(-15).join('\n')
@@ -977,6 +986,7 @@ async function stackAction($: Engine, branch?: string) {
             : rebasing
             ? `Resolve the conflicts and run \`${isGh ? 'gh stack rebase --continue' : 'gt continue'}\` until the restack finishes. `
             : `Find out what went wrong and finish syncing and restacking my ${isGh ? 'GitHub' : 'Graphite'} stack. `) +
+          (isGh ? '' : `Only work on ${scope} and the branches above them; don't restack or touch any other branch. `) +
           `Switch back to ${original ? `\`${original}\`` : 'the branch I was on'} afterwards${isGh ? '' : " and don't push anything"}.`,
         asUser: true,
       })
