@@ -149,9 +149,9 @@ describe('page actions', () => {
     expect(prompt).toContain('[c3] `src/feature.ts:5-7` (removed lines): Why was this removed?')
     expect(prompt).toContain('mcp__graphite-stack__review_reply')
 
-    await $.tool.call({ tool: 'mcp__graphite-stack__review_reply', fixed: ['c2'], replies: [{ ref: 'c1', text: 'Yes, once CI is green.' }, { ref: 'c3', text: 'It was unused.' }] } as never)
+    await $.tool.call({ tool: 'mcp__graphite-stack__review_reply', fixed: ['c2'], replies: [{ ref: 'c1', text: 'Yes, once CI is green.' }, { ref: 'c3', text: 'It was unused.', images: ['/tmp/after.png', 'relative.png', '/etc/passwd'] }] } as never)
     await clock.advance(1_000)
-    expect(last().replies).toMatchObject({ s: { status: 'replied', text: 'Yes, once CI is green.' }, a: { status: 'fixed' }, b: { status: 'replied', text: 'It was unused.' } })
+    expect(last().replies).toMatchObject({ s: { status: 'replied', text: 'Yes, once CI is green.' }, a: { status: 'fixed' }, b: { status: 'replied', text: 'It was unused.', images: ['/tmp/after.png'] } })
   })
 
   test('Claude can still answer refs from before a plugin reload', async ($, on) => {

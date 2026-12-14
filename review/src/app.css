@@ -1877,6 +1877,21 @@ a.badge.gh:hover {
   border-top: 1px solid var(--border-muted);
 }
 
+.reply-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.reply-images img {
+  display: block;
+  max-width: min(100%, 640px);
+  max-height: 480px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
 .claude-reply strong {
   display: block;
   margin-bottom: 2px;

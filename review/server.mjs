@@ -34,6 +34,8 @@ function git(args) {
   })
 }
 
+const IMAGE_TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' }
+
 const HEADERS = {
   'cache-control': 'no-store',
   'content-security-policy':
@@ -237,6 +239,16 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/diff') return send(res, 200, await diffFor(url.searchParams))
     if (url.pathname === '/interdiff') return send(res, 200, await interdiffFor(url.searchParams))
     if (url.pathname === '/changes') return send(res, 200, await changesFor(url.searchParams))
+    if (url.pathname === '/image') {
+      // only images Claude attached to a review reply
+      const path = url.searchParams.get('path') ?? ''
+      const type = IMAGE_TYPES[path.split('.').pop()?.toLowerCase()]
+      if (!type || !Object.values(state.replies ?? {}).some(r => r?.images?.includes(path))) return send(res, 404, { error: 'not found' })
+      const body = await readFile(path).catch(() => undefined)
+      if (!body) return send(res, 404, { error: 'unreadable' })
+      res.writeHead(200, { ...HEADERS, 'content-type': type })
+      return res.end(body)
+    }
     if (url.pathname === '/file') return send(res, 200, await fileFor(url.searchParams))
     if (url.pathname === '/action' && req.method === 'POST') {
       if (actions.length >= 20) return send(res, 429, { error: 'busy' })

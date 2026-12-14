@@ -24,8 +24,9 @@ let prefs = DEFAULT_SETTINGS
 const TEST_FILE = /(^|\/)(__tests__|__mocks__|tests?|specs?|e2e)\/|\.(test|spec|e2e)\.[^/]+$|_test\.[^/]+$|(^|\/)test_[^/]+\.py$/
 const counts = (path: string) => !prefs.excludeTests || !TEST_FILE.test(path.replace(/\{[^}]*=> ([^}]*)\}/, '$1').replace(/^.* => /, ''))
 const REPLY_TOOL = 'mcp__graphite-stack__review_reply'
-const REPLY_LINE = `When done, call ${REPLY_TOOL} once: refs you addressed in \`fixed\`; a one-sentence reply only for questions or anything you didn't do.`
+const REPLY_LINE = `When done, call ${REPLY_TOOL} once: refs you addressed in \`fixed\`; a one-sentence reply only for questions or anything you didn't do. Asked to show a change visually, take a screenshot and add its absolute path to that reply's \`images\`.`
 const MAX_REPLIES = 200
+const IMAGE_FILE = /\.(png|jpe?g|gif|webp)$/i
 const MAX_REFS = 400
 const REVIEW_PORT_BASE = 47100
 const REVIEW_PORTS = 1800
@@ -1592,9 +1593,11 @@ async function answerReview($: Engine, input: { fixed?: unknown; replies?: unkno
     if (id) entries.push([id, { status: 'fixed', text: undefined, ref }])
   }
   for (const item of Array.isArray(input.replies) ? input.replies : []) {
-    const { ref, text } = (item ?? {}) as { ref?: unknown; text?: unknown }
+    const { ref, text, images } = (item ?? {}) as { ref?: unknown; text?: unknown; images?: unknown }
     const id = idOf(ref)
-    if (id && typeof text === 'string' && text.trim()) entries.push([id, { status: 'replied', text: text.trim().slice(0, 1000), ref: ref as string }])
+    const shots = (Array.isArray(images) ? images : []).filter((p): p is string => typeof p === 'string' && p.startsWith('/') && IMAGE_FILE.test(p)).slice(0, 6)
+    if (id && typeof text === 'string' && text.trim())
+      entries.push([id, { status: 'replied', text: text.trim().slice(0, 1000), ref: ref as string, images: shots.length ? shots : undefined }])
   }
   if (!entries.length) return { deny: 'No matching refs: use the refs from the review message, like c1.' }
   await update($, reviewReplies, map => {
@@ -1604,7 +1607,7 @@ async function answerReview($: Engine, input: { fixed?: unknown; replies?: unkno
   })
   schedulePushReview($)
   const at = new Date(await $.clock.now()).toISOString()
-  void recordHistory($, entries.map(([, entry]) => ({ type: 'answer', at, ref: entry.ref, status: entry.status, text: entry.text })))
+  void recordHistory($, entries.map(([, entry]) => ({ type: 'answer', at, ref: entry.ref, status: entry.status, text: entry.text, images: entry.images })))
   return { result: 'ok' }
 }
 
@@ -2269,7 +2272,15 @@ export const register: Register = (on, options) => {
             fixed: { type: 'array', items: { type: 'string' } },
             replies: {
               type: 'array',
-              items: { type: 'object', properties: { ref: { type: 'string' }, text: { type: 'string' } }, required: ['ref', 'text'] },
+              items: {
+                type: 'object',
+                properties: {
+                  ref: { type: 'string' },
+                  text: { type: 'string' },
+                  images: { type: 'array', items: { type: 'string' }, description: 'Absolute paths of screenshots (png, jpg, gif, webp) shown with the reply in the review page' },
+                },
+                required: ['ref', 'text'],
+              },
             },
           },
         },

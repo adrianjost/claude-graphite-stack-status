@@ -540,7 +540,13 @@ function answerBlock(c) {
   if (!a) return ''
   const id = String(c.id)
   const open = openChanges.has(id)
-  return `${a.text ? `<div class="claude-reply"><strong>Claude</strong><div>${esc(a.text)}</div></div>` : ''}${
+  const images = (a.images ?? [])
+    .map(path => {
+      const src = esc(`/image?path=${encodeURIComponent(path)}&t=${encodeURIComponent(token)}`)
+      return `<a href="${src}" target="_blank" rel="noopener"><img src="${src}" alt="Screenshot from Claude" title="${esc(path)}"></a>`
+    })
+    .join('')
+  return `${a.text ? `<div class="claude-reply"><strong>Claude</strong><div>${esc(a.text)}</div>${images && `<div class="reply-images">${images}</div>`}</div>` : ''}${
     a.from && a.to
       ? `<div class="changes${open ? ' open' : ''}"><button class="changes-toggle" data-changes="${esc(id)}">${ICONS.chevron}Changes</button>${
           open ? `<div class="changes-body">${changeViews.get(changesKey(c)) ?? '<div class="placeholder">Loading…</div>'}</div>` : ''
