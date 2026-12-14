@@ -44,6 +44,18 @@ describe('band layout', () => {
     await ui.unmount()
   })
 
+  test('the review hover lists each reviewer with their state, so you see who you wait for', async ($, on) => {
+    const world = clone(STACK)
+    world.prs!['adrian/parents-gate']!.approvedBy = ['finn']
+    const { draw } = await start($, on, world)
+    const { ui, tree } = await draw()
+    const hover = text(rowOf(tree, 'adrian/parents-gate')!)
+    expect(hover).toContain('Waiting for review')
+    expect(hover).toContain('albert: waiting')
+    expect(hover).toContain('finn: approved')
+    await ui.unmount()
+  })
+
   test('without any PR the PR columns collapse and every title still lines up with main', async ($, on) => {
     const world = clone(STACK)
     world.prs = {}

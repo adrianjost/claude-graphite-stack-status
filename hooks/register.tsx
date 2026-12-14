@@ -2069,6 +2069,14 @@ function metaLayout(prs: PrInfo[]): MetaLayout {
   }
 }
 
+const REVIEWER_STATES: Record<string, string> = {
+  REQUESTED: 'waiting',
+  APPROVED: 'approved',
+  CHANGES_REQUESTED: 'changes requested',
+  COMMENTED: 'commented',
+  DISMISSED: 'review dismissed',
+}
+
 const REVIEW_TIPS: Record<string, string> = {
   approved: 'Approved',
   'changes requested': 'Changes requested',
@@ -2085,6 +2093,7 @@ function metaSvg(layout: MetaLayout, pr?: PrInfo) {
   const right: string[] = []
   const alt: string[] = []
   const tip: string[] = []
+  const lines: string[] = []
   if (pr) {
     alt.push(`#${pr.number}`)
     if (pr.ci === 'fail') {
@@ -2100,6 +2109,7 @@ function metaSvg(layout: MetaLayout, pr?: PrInfo) {
     const review = reviewStatus(pr)
     const label = REVIEW_TIPS[review.alt]
     if (label) tip.push(label)
+    if (pr.state === 'OPEN') for (const r of pr.reviewers ?? []) lines.push(`${r.name}: ${REVIEWER_STATES[r.state] ?? r.state.toLowerCase()}`)
     right.push(`<g transform="translate(0 ${cy - ICON / 2})">${review.body}</g>`)
     const threads = pr.state === 'OPEN' ? pr.openThreads : 0
     if (threads) {
@@ -2114,7 +2124,7 @@ function metaSvg(layout: MetaLayout, pr?: PrInfo) {
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${ROW}" viewBox="0 0 ${width} ${ROW}">${parts.join('')}</svg>`
   return {
     left: { width: leftWidth, alt: alt.join(', ') || 'no pull request', source: svg(leftWidth, left) },
-    review: { width: reviewWidth, alt: tip.join(', ') || 'no review status', tip: tip.join(' · '), source: svg(reviewWidth, right) },
+    review: { width: reviewWidth, alt: tip.join(', ') || 'no review status', tip: tip.join(' · '), lines, source: svg(reviewWidth, right) },
   }
 }
 
@@ -2565,8 +2575,13 @@ export const register: Register = (on, options) => {
                 <Box key={`review-${row.branch}`} flexShrink={0}>
                   <Svg source={meta.review.source} alt={meta.review.alt} width={meta.review.width} height={ROW} />
                   {meta.review.tip && (
-                    <Box position="absolute" top={1} left={0} display="none" hover={{ display: 'flex' }} paddingX={1}>
+                    <Box position="absolute" top={1} left={0} display="none" hover={{ display: 'flex' }} paddingX={1} flexDirection="column">
                       <Text>{meta.review.tip}</Text>
+                      {meta.review.lines.map(line => (
+                        <Text key={line} dimColor>
+                          {line}
+                        </Text>
+                      ))}
                     </Box>
                   )}
                 </Box>
