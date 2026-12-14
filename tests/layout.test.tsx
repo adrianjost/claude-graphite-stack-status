@@ -117,6 +117,32 @@ describe('band layout', () => {
     await ui.unmount()
   })
 
+  test('parallel PRs off main that all need a restack draw evenly dotted lines', async ($, on) => {
+    const world: World = {
+      kind: 'graphite',
+      current: 'adrian/reset-limit',
+      branches: [
+        { name: 'adrian/reset-limit', parent: 'main', added: 3, removed: 1, needsRestack: true },
+        { name: 'adrian/login-copy', parent: 'main', added: 8, removed: 2, needsRestack: true },
+        { name: 'adrian/footer-link', parent: 'main', added: 1, removed: 1, needsRestack: true },
+      ],
+      prs: {
+        'adrian/reset-limit': { number: 32561, title: '🔒 Send at most 10 password reset emails per day' },
+        'adrian/login-copy': { number: 32562, title: '✏️ Clearer login copy' },
+        'adrian/footer-link': { number: 32582, title: '🐛 Fix the footer link' },
+      },
+      bound: [
+        { number: 32562, repo: 'acme/app', state: 'open', head: 'adrian/login-copy' },
+        { number: 32582, repo: 'acme/app', state: 'open', head: 'adrian/footer-link' },
+      ],
+    }
+    const { draw } = await start($, on, world)
+    const { ui, tree } = await draw()
+    emit('band', 'graphite-parallel-restack', tree)
+    expect(alignmentProblems(tree)).toEqual([])
+    await ui.unmount()
+  })
+
   test('another Graphite stack whose PR is linked to this session gets its own lane off main', async ($, on) => {
     const world = clone(STACK)
     world.branches.push({ name: 'adrian/side-fix', parent: 'main', added: 3, removed: 1 })

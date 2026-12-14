@@ -2167,20 +2167,50 @@ function laneSvg(lane: Lane, columns: number, branch: string, color?: string, is
   lane.pipes.forEach((c, i) => parts.push(vertical(x(c), 0, ROW, behind(lane.pipeOwners?.[i]))))
   if (lane.up) parts.push(vertical(x(lane.col), 0, cy - clear, behind(lane.upOwner)))
   if (lane.down) parts.push(vertical(x(lane.col), cy + clear, ROW, behind(branch)))
-  let from = x(lane.col) + clear
-  lane.corners.forEach((c, i) => {
-    const owners = (lane.cornerOwners ?? []).slice(i)
-    if (x(c) - CURVE > from) parts.push(horizontal(from, x(c) - CURVE, owners.length > 0 && owners.every(behind)))
-    from = x(c) - CURVE
-    if (behind(lane.cornerOwners?.[i])) {
-      const t = 0.5
-      const qx = (1 - t) ** 2 * x(c) + 2 * (1 - t) * t * x(c) + t ** 2 * (x(c) - CURVE)
-      const qy = (1 - t) ** 2 * (cy - CURVE) + 2 * (1 - t) * t * cy + t ** 2 * cy
-      parts.push(vertical(x(c), 0, cy - CURVE, true), dot(qx, qy))
-    } else {
-      parts.push(`<path d="M${x(c)} 0 V${cy - CURVE} Q${x(c)} ${cy} ${x(c) - CURVE} ${cy}" ${solid}/>`)
-    }
-  })
+  // a corner whose branch is behind is dotted from the top through its curve; the dotted run along the bottom
+  // continues the rightmost such corner, so the dots stay evenly spaced where the lines merge
+  const curve = (c: number) =>
+    Array.from({ length: 41 }, (_, i) => {
+      const t = i / 40
+      return [(1 - t) ** 2 * x(c) + 2 * (1 - t) * t * x(c) + t ** 2 * (x(c) - CURVE), (1 - t) ** 2 * (cy - CURVE) + 2 * (1 - t) * t * cy + t ** 2 * cy] as const
+    })
+  const dotsAlong = (points: (readonly [number, number])[]) => {
+    const out: (readonly [number, number])[] = []
+    let walked = 0
+    let next = 0
+    points.forEach((p, i) => {
+      if (i) walked += Math.hypot(p[0] - points[i - 1]![0], p[1] - points[i - 1]![1])
+      if (walked + 1e-6 < next) return
+      out.push(p)
+      next += DOT_STEP
+    })
+    return out
+  }
+  const ends = [x(lane.col) + clear, ...lane.corners.map(c => x(c) - CURVE)]
+  const dottedFrom = lane.corners.findIndex((_, i) => (lane.cornerOwners ?? []).slice(i).every(behind))
+  const placed: (readonly [number, number])[] = []
+  lane.corners
+    .map((c, i) => ({ c, i }))
+    .reverse()
+    .forEach(({ c, i }) => {
+      const from = ends[i]!
+      const to = ends[i + 1]!
+      const dottedRun = dottedFrom >= 0 && i >= dottedFrom
+      if (!dottedRun && to > from) parts.push(horizontal(from, to, false))
+      if (!behind(lane.cornerOwners?.[i])) {
+        parts.push(`<path d="M${x(c)} 0 V${cy - CURVE} Q${x(c)} ${cy} ${x(c) - CURVE} ${cy}" ${solid}/>`)
+        return
+      }
+      const route: (readonly [number, number])[] = []
+      for (let y = 0; y < cy - CURVE; y += 0.25) route.push([x(c), y])
+      route.push(...curve(c))
+      if (i === lane.corners.length - 1 && dottedRun) for (let hx = to - 0.25; hx >= ends[dottedFrom]!; hx -= 0.25) route.push([hx, cy])
+      for (const p of dotsAlong(route)) {
+        if (placed.some(q => Math.hypot(p[0] - q[0], p[1] - q[1]) < DOT_STEP * 0.6)) continue
+        placed.push(p)
+        parts.push(dot(+p[0].toFixed(2), +p[1].toFixed(2)))
+      }
+    })
   parts.push(
     color
       ? `<circle cx="${x(lane.col)}" cy="${cy}" r="${R}" fill="${color}"/>`
