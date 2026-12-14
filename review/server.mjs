@@ -123,14 +123,14 @@ async function diffFor(query) {
       : mode === 'all'
         ? (await git(['diff', '--no-color', '--no-ext-diff', '--no-textconv', '-M', ...ws, base])).stdout + (await untrackedDiff(ws.length > 0))
         : (await git(['diff', '--no-color', '--no-ext-diff', '--no-textconv', '-M', ...ws, base, row.branch])).stdout
-  const log = await git(['log', '--no-color', '--format=%h%x1f%H%x1f%P%x1f%s%x1f%an%x1f%cr%x1f%b%x1e', `${base}..${row.branch}`])
+  const log = await git(['log', '--no-color', '--format=%h%x1f%H%x1f%P%x1f%s%x1f%an%x1f%ct%x1f%b%x1e', `${base}..${row.branch}`])
   const commits = log.stdout
     .split('\x1e')
     .map(entry => entry.replace(/^\n/, ''))
     .filter(Boolean)
     .map(entry => {
       const [sha, full, parents, subject, author, when, body = ''] = entry.split('\x1f')
-      return { sha, full, parent: parents.split(' ')[0], subject, author, when, body: body.trim() }
+      return { sha, full, parent: parents.split(' ')[0], subject, author, when: Number(when) * 1000, body: body.trim() }
     })
   const first = commits.at(-1)
   const draft = first?.subject.trim() ? { title: first.subject.trim(), body: first.body } : undefined

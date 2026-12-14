@@ -1025,7 +1025,7 @@ function renderSidebar() {
   $('#commits').innerHTML = commits
     .map(
       c =>
-        `<div class="commit${c.full === commitView ? ' active' : ''}" data-commit="${esc(c.full ?? '')}" title="${esc(`${c.subject}\n${c.author}, ${c.when}\nClick to see this commit on its own`)}"><code>${esc(c.sha)}</code><span>${esc(c.subject)}</span></div>`,
+        `<div class="commit${c.full === commitView ? ' active' : ''}" data-commit="${esc(c.full ?? '')}" title="${esc(`${c.subject}\n${c.author}, ${timeAgo(c.when)}\nClick to see this commit on its own`)}"><code>${esc(c.sha)}</code><span>${esc(c.subject)}</span></div>`,
     )
     .join('')
   const versions = current?.versions ?? []
@@ -1181,7 +1181,7 @@ async function renderCommit() {
       <button class="btn small" data-commit="${esc(newer?.full ?? '')}" ${newer ? '' : 'disabled'} title="Newer commit">Newer ›</button>
     </div>
     <div class="commit-message"><div class="commit-title">${esc(c.subject)}</div>${c.body ? `<div class="commit-body">${esc(c.body)}</div>` : ''}
-      <div class="muted commit-meta"><code>${esc(c.sha)}</code> · ${esc(c.author)}, ${esc(c.when)}</div></div>
+      <div class="muted commit-meta"><code>${esc(c.sha)}</code> · ${esc(c.author)}, ${esc(timeAgo(c.when))}</div></div>
     <div class="changes-body">${commitDiffs.get(key) ?? '<div class="placeholder">Loading…</div>'}</div>`
   if (commitDiffs.has(key) || !c.parent) return
   const params = new URLSearchParams({ from: c.parent, to: c.full, ws: prefs.whitespace ? '1' : '0' })
