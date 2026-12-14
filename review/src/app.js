@@ -1506,7 +1506,7 @@ function renderHeader() {
       }
       <span>${files.length} file${files.length === 1 ? '' : 's'}</span>
       <span class="stat"><span class="add">+${totals.added}</span> <span class="del">−${totals.removed}</span></span>
-      ${row.needsRestack ? '<span class="badge pending">Needs restack</span>' : ''}
+      ${row.needsRestack ? `<span class="badge pending" title="Not based on its parent's latest commit">Needs restack</span><button class="btn small" data-act="restack-branch">${state.source === 'gh-stack' ? 'Sync stack' : 'Restack'}</button>` : ''}
       ${row.push ? `<span class="badge pending" title="${PUSH_TIP[row.push]}">Not pushed</span><button class="btn small" data-act="push-branch">${row.push === 'ahead' ? 'Push' : 'Force push'}</button>` : ''}
       ${row.dirty ? '<button class="btn small" data-act="commit-branch">Commit changes</button>' : ''}
       ${current?.mode === 'all' ? '<span class="badge pending">Includes uncommitted changes</span>' : ''}
@@ -2088,11 +2088,17 @@ function showBusy() {
 async function askClaude(button, type) {
   const key = busyKey(button)
   const branch = selected
-  setBusy(key, 'Asking Claude…')
+  setBusy(key, type === 'restack-branch' ? 'Restacking…' : 'Asking Claude…')
   const result = await runAction({ type, branch }).catch(() => null)
   setBusy(
     key,
-    !result?.ok ? (result?.message ?? 'Claude Code did not answer') : result.data?.queued ? 'Queued for Claude ✓' : 'Sent to Claude ✓',
+    !result?.ok
+      ? (result?.message ?? 'Claude Code did not answer')
+      : result.data?.started
+        ? 'Restack started ✓'
+        : result.data?.queued
+          ? 'Queued for Claude ✓'
+          : 'Sent to Claude ✓',
   )
   setTimeout(() => setBusy(key), 5000)
 }
@@ -2991,7 +2997,7 @@ document.addEventListener('click', event => {
     renderAll()
   }
   if (d.act === 'pr-ready') setReady(el)
-  if (d.act === 'submit-branch' || d.act === 'push-branch' || d.act === 'commit-branch') askClaude(el, d.act)
+  if (d.act === 'submit-branch' || d.act === 'push-branch' || d.act === 'commit-branch' || d.act === 'restack-branch') askClaude(el, d.act)
   if (d.act === 'rerequest') updateReviewers(Number(d.number), [d.name], [])
   if (d.act === 'reviewers' || d.act === 'labels') {
     if (picker) closePicker()

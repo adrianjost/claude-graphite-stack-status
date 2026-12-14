@@ -247,6 +247,14 @@ test.describe('stack list', () => {
 })
 
 test.describe('buttons that ask Claude', () => {
+  test('a branch that needs a restack offers a Restack button next to the hint', async ({ page }) => {
+    await open(page, { branch: 'adrian/parents-questions' })
+    await expect(page.locator('#header .badge', { hasText: 'Needs restack' })).toBeVisible()
+    await page.locator('#header [data-act="restack-branch"]').click()
+    await expect(page.locator('#header [data-act="restack-branch"]')).toHaveText('Restacking…')
+    await expect.poll(actions).toEqual([expect.objectContaining({ type: 'restack-branch', branch: 'adrian/parents-questions' })])
+  })
+
   test('push sends a push-branch action', async ({ page }) => {
     await open(page, { branch: 'adrian/shared-story-intro' })
     await expect(page.locator('#header .badge', { hasText: 'Not pushed' })).toBeVisible()

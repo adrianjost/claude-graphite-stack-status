@@ -91,6 +91,13 @@ describe('page actions', () => {
     expect(eng.prompts.at(-1)).toContain('Push the local commits on `adrian/shared-story-intro`')
   })
 
+  test('restack from the page restacks that branch like the band does', async ($, on) => {
+    const { act, rec, clock } = await open($, on, { ...REVIEW_STACK(), dirty: false })
+    expect(await act({ type: 'restack-branch', branch: 'adrian/parents-questions' })).toMatchObject({ ok: true, data: { started: true } })
+    await clock.advance(1_000)
+    expect(rec.calls.map(c => c.join(' '))).toContain('gt restack --no-interactive --branch adrian/parents-questions')
+  })
+
   test('push on a branch with nothing to push is refused', async ($, on) => {
     const { act, eng } = await open($, on, REVIEW_STACK())
     const before = eng.prompts.length

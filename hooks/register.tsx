@@ -1147,6 +1147,7 @@ type LabelsSetAction = { type: 'labels-set'; number: number; add: string[]; remo
 type SubmitBranchAction = { type: 'submit-branch'; branch: string }
 type ThreadResolveAction = { type: 'thread-resolve'; threadId: string; resolve: boolean; branch?: string }
 type BranchPromptAction = { type: 'push-branch' | 'commit-branch'; branch: string }
+type RestackAction = { type: 'restack-branch'; branch: string }
 type ThreadReplyAction = { type: 'thread-reply'; threadId: string; body: string }
 type PageAction =
   | ReviewAction
@@ -1157,6 +1158,7 @@ type PageAction =
   | LabelsSetAction
   | SubmitBranchAction
   | BranchPromptAction
+  | RestackAction
   | ThreadResolveAction
   | ThreadReplyAction
 type ActionResult = { ok: boolean; message?: string; data?: unknown }
@@ -1718,6 +1720,13 @@ async function pollReviewActions($: Engine, port: number) {
         else {
           await queuePrompt($, action.type === 'push-branch' ? pushText(current, [row.branch]) : commitText(current, row.branch))
           results[action.id] = { ok: true, data: { queued: turnRunning } }
+        }
+      }
+      if (!handled.has(action.id) && action.type === 'restack-branch') {
+        if (await read($, working)) results[action.id] = { ok: false, message: 'Already syncing: try again in a moment' }
+        else {
+          void stackAction($, action.branch)
+          results[action.id] = { ok: true, data: { started: true } }
         }
       }
       if (!handled.has(action.id) && action.type === 'reviewers-set' && Number.isInteger(action.number)) {
