@@ -2117,7 +2117,7 @@ async function sendReview() {
   const reset = (text, ms) =>
     setTimeout(() => {
       button.disabled = false
-      button.textContent = 'Send to Claude'
+      button.innerHTML = `Send to Claude${SAVE_KEY}`
     }, ms) && (button.textContent = text)
   button.disabled = true
   button.textContent = 'Sending…'
@@ -2149,7 +2149,7 @@ async function sendReview() {
     setTimeout(() => {
       $('#submit').hidden = true
       button.disabled = false
-      button.textContent = 'Send to Claude'
+      button.innerHTML = `Send to Claude${SAVE_KEY}`
     }, queued ? 2500 : 1200)
     return
   }

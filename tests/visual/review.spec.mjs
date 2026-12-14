@@ -555,6 +555,9 @@ test.describe('reviewing', () => {
         comments: [expect.objectContaining({ kind: 'summary', text: 'Nearly there.' }), expect.objectContaining({ path: 'src/gate.ts', line: 1, side: 'new', text: 'Use a named constant for the age' })],
       }),
     ])
+    await api(server.base, '/actions', { ids: (await actions()).map(a => a.id) })
+    await page.locator('[data-act="review"]').first().click()
+    await expect(page.locator('#submit [data-act="send"]')).toHaveText(/^Send to Claude.?⌘↵$/)
   })
 
   test('clicking the same line again keeps the text being written', async ({ page }) => {
