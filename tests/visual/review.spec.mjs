@@ -2,6 +2,7 @@
 // fed the states the plugin tests sent (tests/.out/review/*.json).
 import { expect, test } from '@playwright/test'
 import { existsSync, readFileSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
 import { api, plainRepo, stackRepo, startServer, TOKEN, versionsRepo } from './fixture.mjs'
 
 const stateOf = name => {
@@ -399,7 +400,7 @@ test.describe('conversations', () => {
     await expect(waiting).toHaveCount(before)
   })
 
-  test('an overall review comment and Claude’s answer show under the PR description, and Conversations jumps there', async ({ page }) => {
+  test('an overall review comment and Claude’s answer show in their own box, apart from description comments, and Conversations jumps there', async ({ page }) => {
     await open(page)
     const at = Date.parse('2026-01-01T02:00:00Z')
     await page.evaluate(
@@ -409,13 +410,57 @@ test.describe('conversations', () => {
       at,
     )
     await page.reload()
-    const threads = page.locator('#description .description-threads')
-    await expect(threads).toContainText('overall review')
-    await expect(threads).toContainText('Overall this needs fewer magic numbers.')
-    await expect(threads).toContainText('Moved them into named constants.')
+    await expect(page.locator('#description')).not.toContainText('fewer magic numbers')
+    const box = page.locator('#overall-review')
+    await expect(box).toContainText('Overall review')
+    await expect(box).toContainText('Overall this needs fewer magic numbers.')
+    await expect(box).toContainText('Moved them into named constants.')
+    await expect(box).toHaveScreenshot('overall-review.png')
+    await page.locator('#diff').scrollIntoViewIfNeeded()
     await page.locator('[data-view="conversations"]').click()
     await page.locator('#conversations .conversation', { hasText: 'fewer magic numbers' }).getByRole('button', { name: 'Open in diff' }).click()
-    await expect(page.locator('#description')).toBeInViewport()
+    await expect(page.locator('#overall-review')).toBeInViewport()
+  })
+
+  test('an overall review comment can be answered right in its box, and the reply joins the thread', async ({ page }) => {
+    await open(page)
+    const at = Date.parse('2026-01-01T02:00:00Z')
+    await page.evaluate(
+      at => localStorage.setItem('sent:adrian/parents-gate', JSON.stringify([
+        { id: 9, kind: 'summary', path: 'Review', side: 'new', line: 0, text: 'Is this a good idea?', sentAt: at, answeredAt: at + 60_000, answer: { ref: 'c1', status: 'replied', text: 'I would keep it.' } },
+      ])),
+      at,
+    )
+    await page.reload()
+    const box = page.locator('#overall-review')
+    const field = box.locator('textarea[data-reply-key]')
+    await field.fill('Why not a native date input?')
+    await api(server.base, '/state', { ...stateOf('graphite'), updatedAt: Date.now() })
+    await page.waitForTimeout(1000)
+    await expect(field).toHaveValue('Why not a native date input?')
+    await expect(field).toBeFocused()
+    await field.press('ControlOrMeta+Enter')
+    await expect.poll(actions).toEqual([
+      expect.objectContaining({ type: 'review', comments: [expect.objectContaining({ kind: 'summary', replyTo: 9, text: 'Why not a native date input?' })] }),
+    ])
+    await api(server.base, '/actions', { ids: (await actions()).map(a => a.id) })
+    await expect(box.locator('.comment-body')).toHaveCount(2)
+    await expect(box.locator('textarea[data-reply-key]')).toHaveValue('')
+  })
+
+  test('screenshots Claude attaches to a reply show with it, and only those are served', async ({ page }) => {
+    await open(page)
+    const shot = join(process.cwd(), 'tests/visual/screenshots/review.spec.mjs/overall-review.png')
+    const other = join(process.cwd(), 'tests/visual/screenshots/review.spec.mjs/conversations.png')
+    await api(server.base, '/state', { ...stateOf('graphite'), replies: { 9: { ref: 'c1', status: 'replied', text: 'Here is how it looks now.', images: [shot] } } })
+    await page.evaluate(() => localStorage.setItem('sent:adrian/parents-gate', JSON.stringify([{ id: 9, kind: 'summary', path: 'Review', side: 'new', line: 0, text: 'Show me how it looks.', sentAt: Date.now() }])))
+    await page.reload()
+    const img = page.locator('#overall-review .reply-images img')
+    await expect(img).toHaveCount(1)
+    await expect.poll(() => img.evaluate(el => el.naturalWidth)).toBeGreaterThan(0)
+    const status = path => page.evaluate(async src => (await fetch(src)).status, `/image?path=${encodeURIComponent(path)}&t=${TOKEN}`)
+    expect(await status(shot)).toBe(200)
+    expect(await status(other)).toBe(404)
   })
 
   test('conversations fold by hand, stay folded after a reload and open again on news', async ({ page }) => {

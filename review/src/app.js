@@ -1310,14 +1310,27 @@ function renderDescriptionThreads() {
       <button class="btn invisible" data-send-now="${index}" title="Send just this comment to Claude now">Send now</button><button class="btn invisible" data-describe-edit="${index}">Edit</button><button class="btn invisible" data-remove="${index}">Delete</button></div>
       <div class="comment-body">${quote(c.quote)}${esc(c.text)}</div></div>`
   })
-  if (prefs.showSent) {
-    sent.forEach(c => {
-      if ((c.kind !== 'description' && c.kind !== 'summary') || !shown(c)) return
-      html += `<div class="${sentClass(c)}"><div class="comment-head"><strong>You</strong>${c.kind === 'summary' ? '<span>overall review</span>' : ''}<span class="badge sent">Sent to Claude</span>${answerBadge(c)}${c.dismissedAt ? '<span class="badge">Dismissed</span>' : ''}<span>${esc(timeAgo(c.sentAt))}</span><span class="spacer"></span>
-        ${dismissButton(c)}</div>
-        <div class="comment-body">${quote(c.quote)}${esc(c.text)}</div>${answerBlock(c)}</div>`
-    })
-  }
+  const sentHtml = kind =>
+    prefs.showSent
+      ? threadsOf(sent.filter(c => c.kind === kind))
+          .filter(chain => shown(chain[0]))
+          .map(chain => {
+            const root = chain[0]
+            const msgs = chain
+              .map(
+                c => `<div class="comment-head"><strong>You</strong><span class="badge sent">Sent to Claude</span>${answerBadge(c)}${c === root && c.dismissedAt ? '<span class="badge">Dismissed</span>' : ''}<span>${esc(timeAgo(c.sentAt))}</span><span class="spacer"></span>
+        ${c === root ? dismissButton(c) : ''}</div>
+        <div class="comment-body">${quote(c.quote)}${esc(c.text)}</div>${answerBlock(c)}`,
+              )
+              .join('')
+            return `<div class="${sentClass(root)}">${msgs}${replyBox(`${selected}|${root.id}`, root.dismissedAt)}</div>`
+          })
+          .join('')
+      : ''
+  html += sentHtml('description')
+  const overall = sentHtml('summary')
+  $('#overall-review').innerHTML = overall && `<h2>Overall review</h2>${overall}`
+  $('#overall-review').hidden = !overall
   if (describing) {
     html += `<div class="composer">${describing.quote ? `<blockquote>${esc(describing.quote)}</blockquote>` : ''}
       <textarea placeholder="Feedback on the PR description for Claude…">${esc(describing.text ?? '')}</textarea>
@@ -1755,7 +1768,7 @@ function applyJump() {
   if (!target || target.branch !== selected) return
   if (target.kind === 'description' || target.kind === 'summary') {
     pendingJump = null
-    $('#description').scrollIntoView({ block: 'start' })
+    $(target.kind === 'summary' ? '#overall-review' : '#description').scrollIntoView({ block: 'start' })
     return
   }
   if (!files.length) return
@@ -2359,6 +2372,12 @@ function locationLabel(c) {
   return `${c.path}:${c.start && c.start !== c.line ? `${c.start}–${c.line}` : c.line}`
 }
 
+const replyBox = (key, dismissed) =>
+  dismissed
+    ? ''
+    : `<div class="conversation-reply"><textarea data-reply-key="${esc(key)}" rows="1" placeholder="Reply to Claude…">${esc(conversationDrafts.get(key) ?? '')}</textarea>
+        <button class="btn" data-act="conversation-reply" data-key="${esc(key)}">Send to Claude${SAVE_KEY}</button></div>`
+
 function conversationCard(chain, key) {
   const root = chain[0]
   const leaf = chain.at(-1)
@@ -2379,10 +2398,7 @@ function conversationCard(chain, key) {
         <div class="comment-body">${bodyWithSuggestions(c)}</div>${reply}</div>`
     })
     .join('')
-  const reply = root.dismissedAt
-    ? ''
-    : `<div class="conversation-reply"><textarea data-reply-key="${esc(key)}" rows="1" placeholder="Reply to Claude…">${esc(conversationDrafts.get(key) ?? '')}</textarea>
-        <button class="btn" data-act="conversation-reply" data-key="${esc(key)}" >Send to Claude${SAVE_KEY}</button></div>`
+  const reply = replyBox(key, root.dismissedAt)
   const folded = isFolded(chain, key)
   return `<article class="conversation${unread ? ' unread' : ''}${folded ? ' folded' : ''}" data-read-key="${esc(key)}">
     <div class="conversation-head" data-act="fold-conversation" data-key="${esc(key)}">
