@@ -31,6 +31,8 @@ export type FakePr = {
   labels?: { name: string; color: string; description?: string }[]
   ci?: 'pass' | 'fail' | 'pending' | 'none'
   openThreads?: number
+  // the branch the PR merges into, when it isn't trunk
+  base?: string
 }
 
 export type World = {
@@ -77,6 +79,7 @@ function prNode(world: World, branch: string) {
       state: pr.state ?? 'OPEN',
       isDraft: pr.isDraft ?? false,
       headRefOid: b ? prHead(b) : sha(branch),
+      baseRefName: pr.base ?? 'main',
       reviewDecision: pr.reviewDecision ?? null,
       bodyHTML: `<p>${pr.title}</p>`,
       labels: { nodes: (pr.labels ?? []).map(l => ({ ...l, description: l.description ?? null })) },

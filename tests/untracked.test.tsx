@@ -37,6 +37,25 @@ describe('branches without a stack', () => {
     await ui.unmount()
   })
 
+  test('a plain branch whose PR merges into another branch is compared with and drawn on that branch, not trunk', async ($, on) => {
+    const world: World = {
+      kind: 'untracked',
+      current: 'adrian/404-selector',
+      branches: [
+        { name: 'adrian/404-selector', parent: 'main', added: 4, removed: 1 },
+        { name: 'albert/selector', parent: 'main', added: 90, removed: 10 },
+      ],
+      prs: { 'adrian/404-selector': { number: 32544, title: 'Selector on the 404 page', base: 'albert/selector' } },
+    }
+    const { draw, rec } = await start($, on, world)
+    const { ui, tree } = await draw()
+    expect(rec.calls.map(c => c.join(' '))).toContain('git merge-base albert/selector adrian/404-selector')
+    emit('band', 'untracked-pr-base', tree)
+    expect(text(tree)).toContain('albert/selector')
+    expect(text(tree)).not.toMatch(/\bmain\b/)
+    await ui.unmount()
+  })
+
   test('on trunk with nothing changed the band stays empty', async ($, on) => {
     const world: World = { kind: 'untracked', current: 'main', branches: [] }
     const { draw } = await start($, on, world)

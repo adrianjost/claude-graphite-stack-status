@@ -21,6 +21,8 @@ export type PrInfo = {
   state: string
   isDraft: boolean
   head?: string
+  // the branch the PR merges into
+  base?: string
   reviewDecision: string
   labels: { name: string; color: string; description?: string }[]
   ci: CiState

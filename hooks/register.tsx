@@ -67,6 +67,7 @@ type GqlPr = {
   state: string
   isDraft: boolean
   headRefOid: string
+  baseRefName?: string
   reviewDecision: string | null
   body: string
   bodyHTML: string
@@ -79,7 +80,7 @@ type GqlPr = {
 }
 
 const PR_FIELDS =
-  'number title url state isDraft headRefOid reviewDecision body bodyHTML labels(first:20){nodes{name color description}} ' +
+  'number title url state isDraft headRefOid baseRefName reviewDecision body bodyHTML labels(first:20){nodes{name color description}} ' +
   'reviewRequests(first:20){totalCount nodes{requestedReviewer{... on User{login} ... on Bot{login} ... on Mannequin{login} ... on Team{name}}}} ' +
   'latestReviews(first:20){totalCount nodes{state author{login}}} latestOpinionatedReviews(first:20){nodes{state author{login}}} reviewThreads(first:100){nodes{id isResolved isOutdated comments(last:1){totalCount nodes{id updatedAt}}}} ' +
   'commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){nodes{__typename ' +
@@ -430,6 +431,13 @@ async function sessionPrBranches($: Engine, cwd: string) {
   return open.map(pr => heads[pr.number]).filter((head): head is string => !!head)
 }
 
+// shortcut: only looks at the remote named origin, fine until a repo's PRs come from another remote
+async function localRef($: Engine, cwd: string, branch: string) {
+  if (await run($, cwd, ['git', 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])) return branch
+  if (await run($, cwd, ['git', 'rev-parse', '--verify', '--quiet', `refs/remotes/origin/${branch}`])) return `origin/${branch}`
+  return undefined
+}
+
 async function untrackedRows($: Engine, cwd: string, branch: string): Promise<Built | undefined> {
   const trunk = await detectTrunk($, cwd)
   if (!trunk) return undefined
@@ -537,6 +545,7 @@ function toPrInfo(pr: GqlPr): PrInfo {
     state: pr.state,
     isDraft: pr.isDraft,
     head: pr.headRefOid,
+    base: pr.baseRefName,
     reviewDecision: pr.reviewDecision ?? '',
     labels: pr.labels.nodes.map(l => ({ name: l.name, color: l.color, description: l.description ?? undefined })),
     ci,
@@ -1905,12 +1914,16 @@ async function refresh($: Engine, mode: Mode) {
     if (prs && [...prs].some(([branch, pr]) => JSON.stringify(pr) !== JSON.stringify(previous.get(branch)))) {
       lastChangeAt = Date.now()
     }
-    const shaped = await Promise.all(
+    let shaped = await Promise.all(
       built.rows.map(async row => {
         if (row.isTrunk) return row
         const parent = row.parent
         if (built.untracked) {
           const pr = row.uncommittedOnly ? undefined : prs ? prs.get(row.branch) : previous.get(row.branch)
+          // Graphite doesn't know this branch: a PR into another branch tells its real parent
+          const prParent = pr?.state === 'OPEN' && pr.base && ![pr.base, `origin/${pr.base}`].includes(trunkOf(built.rows) ?? '') ? await localRef($, cwd, pr.base) : undefined
+          if (prParent) row = { ...row, parent: prParent }
+          const parent = row.parent
           if (!row.isCurrent) return { ...row, pr, diff: parent ? await diffStat($, cwd, parent, row.branch) : undefined }
           const base = row.uncommittedOnly ? 'HEAD' : await run($, cwd, ['git', 'merge-base', parent ?? '', row.branch])
           return { ...row, pr, diff: base ? await worktreeStat($, cwd, base) : undefined }
@@ -1927,6 +1940,10 @@ async function refresh($: Engine, mode: Mode) {
         return { ...row, pr, diff, needsRestack: !isAncestor }
       }),
     )
+    // a plain branch whose PR merges into another branch: that branch takes trunk's place at the bottom
+    const bases = new Set(shaped.filter(row => !row.isTrunk && !row.uncommittedOnly).map(row => row.parent))
+    const [base] = bases
+    if (built.untracked && bases.size === 1 && base) shaped = shaped.map(row => (row.isTrunk ? { ...row, branch: base } : row))
     if (prs) await rememberPrBranches($, shaped)
     const dirty = !!(await run($, cwd, ['git', 'status', '--porcelain']))
     const rows = await Promise.all(
