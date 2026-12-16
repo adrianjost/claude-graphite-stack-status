@@ -69,6 +69,7 @@ type GqlPr = {
   headRefOid: string
   baseRefName?: string
   reviewDecision: string | null
+  author: { login: string } | null
   body: string
   bodyHTML: string
   labels: { nodes: { name: string; color: string; description: string | null }[] }
@@ -80,7 +81,7 @@ type GqlPr = {
 }
 
 const PR_FIELDS =
-  'number title url state isDraft headRefOid baseRefName reviewDecision body bodyHTML labels(first:20){nodes{name color description}} ' +
+  'number title url state isDraft headRefOid baseRefName reviewDecision author{login} body bodyHTML labels(first:20){nodes{name color description}} ' +
   'reviewRequests(first:20){totalCount nodes{requestedReviewer{... on User{login} ... on Bot{login} ... on Mannequin{login} ... on Team{name}}}} ' +
   'latestReviews(first:20){totalCount nodes{state author{login}}} latestOpinionatedReviews(first:20){nodes{state author{login}}} reviewThreads(first:100){nodes{id isResolved isOutdated comments(last:1){totalCount nodes{id updatedAt}}}} ' +
   'commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){nodes{__typename ' +
@@ -547,6 +548,7 @@ function toPrInfo(pr: GqlPr): PrInfo {
     head: pr.headRefOid,
     base: pr.baseRefName,
     reviewDecision: pr.reviewDecision ?? '',
+    author: pr.author?.login,
     labels: pr.labels.nodes.map(l => ({ name: l.name, color: l.color, description: l.description ?? undefined })),
     ci,
     ciCounts,
@@ -1110,6 +1112,7 @@ async function pushReview($: Engine) {
         state: row.pr.state,
         isDraft: row.pr.isDraft,
         reviewDecision: row.pr.reviewDecision,
+        author: row.pr.author,
         labels: row.pr.labels,
         reviewers: row.pr.reviewers ?? [],
         body: row.pr.body,

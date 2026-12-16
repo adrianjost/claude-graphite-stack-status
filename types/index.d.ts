@@ -24,6 +24,7 @@ export type PrInfo = {
   // the branch the PR merges into
   base?: string
   reviewDecision: string
+  author?: string
   labels: { name: string; color: string; description?: string }[]
   ci: CiState
   ciCounts: { pass: number; fail: number; pending: number }

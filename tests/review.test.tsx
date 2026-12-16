@@ -5,7 +5,7 @@ import { emit } from './tree'
 import { clone, STACK, start } from './setup'
 import type { World } from './world'
 
-type Row = { branch: string; isTrunk?: boolean; isCurrent?: boolean; push?: string; dirty?: boolean; needsRestack?: boolean; lane: string; pr?: { number: number; threads: unknown[] } }
+type Row = { branch: string; isTrunk?: boolean; isCurrent?: boolean; push?: string; dirty?: boolean; needsRestack?: boolean; lane: string; pr?: { number: number; author?: string; threads: unknown[] } }
 type State = { source?: string; untracked?: boolean; current: string; trunk: string; rows: Row[]; replies: Record<string, { status?: string; text?: string }> }
 
 // The review page's world: the stack with one unpushed branch, one rewritten, and uncommitted changes.
@@ -15,6 +15,7 @@ export const REVIEW_STACK = (): World => {
   world.branches[0]!.unpushed = 'ahead'
   world.branches[2]!.needsRestack = true
   delete world.prs!['adrian/parents-questions']
+  world.prs!['adrian/shared-story-intro']!.author = 'pablo'
   return world
 }
 
@@ -49,6 +50,7 @@ describe('state sent to the review page', () => {
     expect(row('adrian/parents-gate').dirty).toBe(true)
     expect(row('adrian/parents-questions').needsRestack).toBe(true)
     expect(row('adrian/parents-gate').pr?.threads).toHaveLength(3)
+    expect(row('adrian/shared-story-intro').pr?.author).toBe('pablo')
     for (const r of state.rows) expect(r.lane).toStartWith('<svg')
   })
 

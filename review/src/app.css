@@ -1265,6 +1265,7 @@ main {
   background: #cf222e;
 }
 
+.author,
 .reviewers,
 .labels {
   display: inline-flex;

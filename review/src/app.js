@@ -1413,6 +1413,7 @@ function prInfo(pr) {
         ? `<button class="btn" data-act="pr-ready" data-number="${pr.number}" data-ready="${pr.isDraft}">${pr.isDraft ? 'Ready for review' : 'Convert to draft'}</button>`
         : ''
     }
+    ${pr.author ? `<span class="author"><span class="muted">Author</span>${esc(pr.author)}</span>` : ''}
     <span class="reviewers"><span class="muted">${reviewers ? 'Reviewers' : 'No reviewers'}</span>${reviewers}${
       pr.state === 'OPEN'
         ? `<button class="btn small" data-act="reviewers" data-number="${pr.number}">${reviewers ? 'Edit reviewers' : '+ Request reviewers'}</button>`

@@ -23,6 +23,7 @@ export type FakePr = {
   title: string
   state?: 'OPEN' | 'MERGED' | 'CLOSED'
   isDraft?: boolean
+  author?: string
   reviewDecision?: 'APPROVED' | 'CHANGES_REQUESTED' | 'REVIEW_REQUIRED' | null
   reviewers?: string[]
   approvedBy?: string[]
@@ -81,6 +82,7 @@ function prNode(world: World, branch: string) {
       headRefOid: b ? prHead(b) : sha(branch),
       baseRefName: pr.base ?? 'main',
       reviewDecision: pr.reviewDecision ?? null,
+      author: { login: pr.author ?? 'adrian' },
       bodyHTML: `<p>${pr.title}</p>`,
       labels: { nodes: (pr.labels ?? []).map(l => ({ ...l, description: l.description ?? null })) },
       reviewRequests: { totalCount: (pr.reviewers ?? []).length, nodes: (pr.reviewers ?? []).map(login => ({ requestedReviewer: { login } })) },
