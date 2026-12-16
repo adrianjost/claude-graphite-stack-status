@@ -2041,11 +2041,11 @@ function prDot(pr: PrInfo): string {
 function reviewStatus(pr?: PrInfo): { alt: string; body: string } {
   const icon = (body: string) => `<g fill="none" stroke="${REVIEW.waiting}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${body}</g>`
   if (pr?.state !== 'OPEN') return { alt: '', body: '' }
-  // GitHub leaves reviewDecision empty when the base branch doesn't require reviews
+  // GitHub leaves reviewDecision empty when the base branch doesn't require reviews; like GitHub, one approval is enough
   const states = (pr.reviewers ?? []).map(r => r.state)
   const decision =
     pr.reviewDecision ||
-    (states.includes('CHANGES_REQUESTED') ? 'CHANGES_REQUESTED' : states.includes('APPROVED') && !states.includes('REQUESTED') ? 'APPROVED' : '')
+    (states.includes('CHANGES_REQUESTED') ? 'CHANGES_REQUESTED' : states.includes('APPROVED') ? 'APPROVED' : '')
   if (decision === 'APPROVED') {
     return { alt: 'approved', body: icon(`<path d="M3.5 8.5 6.5 11.5 12.5 4.5" stroke="${REVIEW.approved}"/>`) }
   }

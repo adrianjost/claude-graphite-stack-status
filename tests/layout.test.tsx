@@ -50,7 +50,8 @@ describe('band layout', () => {
     const { draw } = await start($, on, world)
     const { ui, tree } = await draw()
     const hover = text(rowOf(tree, 'adrian/parents-gate')!)
-    expect(hover).toContain('Waiting for review')
+    // GitHub sends no reviewDecision when the base doesn't require reviews; one approval is enough, like on GitHub
+    expect(hover).toContain('Approved')
     expect(hover).toContain('albert: waiting')
     expect(hover).toContain('finn: approved')
     await ui.unmount()
