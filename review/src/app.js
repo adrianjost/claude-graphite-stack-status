@@ -1611,7 +1611,10 @@ async function loadDiff(force = false) {
   }
   renderedKey = key
   previews = new Map()
+  // the code each draft comment sits on, read from the diff it was written against
+  const anchors = [...comments, ...composers].filter(c => !c.replyTo && !c.thread && c.kind !== 'description' && !isFile(c)).map(c => [c, codeAt(c)])
   files = result.error ? [] : parseFiles(result.diff ?? '')
+  if (anchors.filter(([c, code]) => code && relocate(c, code)).length) persistComments()
   pending = new Map(
     parseFiles(result.pending ?? '').map(file => [
       file.path,
@@ -1623,6 +1626,28 @@ async function loadDiff(force = false) {
   renderAll()
   for (const path of reopen) expand(path, null)
   applyJump()
+}
+
+// follows a draft comment to its code when lines above it changed
+// shortcut: searches only the lines the new diff shows; a comment on code that left the diff stays put
+function relocate(range, code) {
+  const lines = new Map()
+  for (const hunk of files.find(f => f.path === range.path)?.hunks ?? []) {
+    for (const line of numberLines(hunk)) {
+      const target = targetOf(line)
+      if (target.side === range.side) lines.set(target.line, line.text)
+    }
+  }
+  const want = code.split('\n')
+  const start = range.start ?? range.line
+  const fits = at => want.every((text, i) => lines.get(at + i) === text)
+  if (fits(start)) return false
+  const spots = [...lines.keys()].filter(fits)
+  if (!spots.length) return false
+  const shift = spots.reduce((a, b) => (Math.abs(b - start) < Math.abs(a - start) ? b : a)) - start
+  range.line += shift
+  if (range.start) range.start += shift
+  return true
 }
 
 async function expand(path, key) {

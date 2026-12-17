@@ -1,7 +1,7 @@
 // The review page in a real browser, served by the real review server on fixture repos,
 // fed the states the plugin tests sent (tests/.out/review/*.json).
 import { expect, test } from '@playwright/test'
-import { existsSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { api, plainRepo, restackRepo, stackRepo, startServer, TOKEN, versionsRepo } from './fixture.mjs'
 
@@ -630,6 +630,27 @@ test.describe('reviewing', () => {
     await api(server.base, '/actions', { ids: (await actions()).map(a => a.id) })
     await page.locator('[data-act="review"]').first().click()
     await expect(page.locator('#submit [data-act="send"]')).toHaveText(/^Send to Claude.?⌘↵$/)
+  })
+
+  test('a draft comment moves with its line when lines above it change', async ({ page }) => {
+    await open(page)
+    const at = n => page.locator(`#diff section.file[data-file="src/feature.ts"] td.ln[data-side="new"][data-line="${n}"]`)
+    await at(4).last().hover()
+    await at(4).last().locator('.add-comment').click()
+    await page.locator('.composer textarea').fill('Why 400?')
+    await page.locator('.composer [data-act="save"]').click()
+    const file = join(repos.stack, 'src/feature.ts')
+    const before = readFileSync(file, 'utf8')
+    try {
+      writeFileSync(file, `// added\n// above\n${before}`)
+      await api(server.base, '/state', { ...stateOf('graphite'), updatedAt: Date.now() })
+      await expect(at(6).last()).toHaveClass(/commented/)
+      await page.locator('[data-act="review"]').first().click()
+      await page.locator('#submit [data-act="send"]').click()
+      await expect.poll(actions).toEqual([expect.objectContaining({ comments: [expect.objectContaining({ path: 'src/feature.ts', line: 6, text: 'Why 400?' })] })])
+    } finally {
+      writeFileSync(file, before)
+    }
   })
 
   test('clicking the same line again keeps the text being written', async ({ page }) => {
