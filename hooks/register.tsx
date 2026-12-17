@@ -1956,7 +1956,11 @@ async function refresh($: Engine, mode: Mode) {
         // the parent commit Graphite last stacked the branch on: its diff stays the branch's own while the parent was rewritten
         const forkPoint = row.base && parent ? await run($, cwd, ['git', 'merge-base', parent, row.branch]) : undefined
         // stale after a plain git rebase: then the recorded commit sits below the fork point
-        const base = row.base && forkPoint && (await isAncestor(row.base)) && (await isAncestor(forkPoint, row.base)) ? row.base : undefined
+        let base = row.base && forkPoint && (await isAncestor(row.base)) && (await isAncestor(forkPoint, row.base)) ? row.base : undefined
+        // a branch cut from a newer origin/main than the local one: the commits in between aren't its own
+        const trunk = trunkOf(built.rows)
+        const upstream = parent && parent === trunk ? await newerTrunk($, cwd, trunk, row.branch) : parent
+        if (upstream && upstream !== parent) base = await run($, cwd, ['git', 'merge-base', upstream, row.branch])
         const from = base ?? parent
         const [pr, onParent, diff] = await Promise.all([
           prs ? prs.get(row.branch) : previous.get(row.branch),

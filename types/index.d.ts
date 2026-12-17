@@ -51,7 +51,7 @@ export type Lane = {
 export type StackRow = {
   branch: string
   parent?: string
-  // Graphite's parent_branch_revision, while it is an ancestor of the branch
+  // where the branch's own commits start: Graphite's parent_branch_revision, or origin/main when the local main is behind
   base?: string
   lane: Lane
   isCurrent: boolean
