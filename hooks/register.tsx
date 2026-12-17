@@ -32,7 +32,7 @@ const REVIEW_PORT_BASE = 47100
 const REVIEW_PORTS = 1800
 const STACK_ACTION_TIMEOUT_MS = 3 * 60_000
 
-type MetaRow = { branch_name: string; parent_branch_name: string | null; children: string | null; validation_result: string | null }
+type MetaRow = { branch_name: string; parent_branch_name: string | null; parent_branch_revision?: string | null; children: string | null; validation_result: string | null }
 
 type GhCheck = {
   __typename: string
@@ -761,7 +761,7 @@ async function readMetadata($: Engine, cwd: string, gitDir: string) {
       },
     })
   }
-  const result = await exec($, cwd, ['sqlite3', '-json', db, 'select branch_name, parent_branch_name, children, validation_result from branch_metadata'])
+  const result = await exec($, cwd, ['sqlite3', '-json', db, 'select branch_name, parent_branch_name, parent_branch_revision, children, validation_result from branch_metadata'])
   if (result.exitCode !== 0) {
     const version = await gtVersion($, cwd)
     const isSchema = /no such (table|column)/i.test(result.stderr)
@@ -875,6 +875,7 @@ async function buildRows($: Engine, cwd: string, branch: string): Promise<Built 
     rows.push({
       branch: name,
       parent,
+      base: (parent && meta.get(name)?.parent_branch_revision) || undefined,
       lane: {
         col,
         up: children.length > 0,
@@ -1095,6 +1096,7 @@ async function pushReview($: Engine) {
     rows: s.rows.map(row => ({
       branch: row.branch,
       parent: row.parent,
+      base: row.base,
       isTrunk: row.isTrunk,
       uncommittedOnly: row.uncommittedOnly,
       isCurrent: row.isCurrent,
@@ -1950,16 +1952,18 @@ async function refresh($: Engine, mode: Mode) {
           const base = row.uncommittedOnly ? 'HEAD' : await run($, cwd, ['git', 'merge-base', parent ?? '', row.branch])
           return { ...row, pr, diff: base ? await worktreeStat($, cwd, base) : undefined }
         }
-        const [pr, isAncestor, diff] = await Promise.all([
+        const isAncestor = (rev: string, of = row.branch) => $.process.run(['git', 'merge-base', '--is-ancestor', rev, of], { cwd }).then(r => r.exitCode === 0)
+        // the parent commit Graphite last stacked the branch on: its diff stays the branch's own while the parent was rewritten
+        const forkPoint = row.base && parent ? await run($, cwd, ['git', 'merge-base', parent, row.branch]) : undefined
+        // stale after a plain git rebase: then the recorded commit sits below the fork point
+        const base = row.base && forkPoint && (await isAncestor(row.base)) && (await isAncestor(forkPoint, row.base)) ? row.base : undefined
+        const from = base ?? parent
+        const [pr, onParent, diff] = await Promise.all([
           prs ? prs.get(row.branch) : previous.get(row.branch),
-          parent
-            ? $.process
-                .run(['git', 'merge-base', '--is-ancestor', parent, row.branch], { cwd })
-                .then(r => r.exitCode === 0)
-            : Promise.resolve(true),
-          parent ? diffStat($, cwd, parent, row.branch) : Promise.resolve(undefined),
+          parent ? isAncestor(parent) : Promise.resolve(true),
+          from ? diffStat($, cwd, from, row.branch) : Promise.resolve(undefined),
         ])
-        return { ...row, pr, diff, needsRestack: !isAncestor }
+        return { ...row, base, pr, diff, needsRestack: !onParent }
       }),
     )
     // a plain branch whose PR merges into another branch: that branch takes trunk's place at the bottom
@@ -1977,7 +1981,7 @@ async function refresh($: Engine, mode: Mode) {
               push: await pushState($, cwd, row.branch, row.pr),
               dirty: (row.isCurrent && dirty) || undefined,
               // like Graphite, a branch without a PR goes by its first commit's title
-              title: row.pr || !row.parent ? undefined : (await run($, cwd, ['git', 'log', '--reverse', '--format=%s', `${row.parent}..${row.branch}`]))?.split('\n')[0] || undefined,
+              title: row.pr || !row.parent ? undefined : (await run($, cwd, ['git', 'log', '--reverse', '--format=%s', `${row.base ?? row.parent}..${row.branch}`]))?.split('\n')[0] || undefined,
             },
       ),
     )

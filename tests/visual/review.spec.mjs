@@ -3,7 +3,7 @@
 import { expect, test } from '@playwright/test'
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { api, plainRepo, stackRepo, startServer, TOKEN, versionsRepo } from './fixture.mjs'
+import { api, plainRepo, restackRepo, stackRepo, startServer, TOKEN, versionsRepo } from './fixture.mjs'
 
 const stateOf = name => {
   const file = `tests/.out/review/${name}.json`
@@ -769,4 +769,25 @@ test('hidden lines unfold 20 at a time, and all at once from the file header', a
   await file.getByRole('button', { name: 'Expand all lines' }).click()
   await expect(code).toContainText('item1 = 1')
   await expect(code).toContainText('item60 = 60')
+})
+
+test('during a restack a branch’s diff shows only its own changes', async () => {
+  const repo = restackRepo()
+  try {
+    server = await startServer(repo.dir)
+    const rows = [
+      { branch: 'b', parent: 'a', base: repo.aBefore, isCurrent: true, lane: '<svg/>' },
+      { branch: 'a', parent: 'main', lane: '<svg/>' },
+      { branch: 'main', isTrunk: true, lane: '<svg/>' },
+    ]
+    await api(server.base, '/state', { trunk: 'main', current: 'b', rows })
+    const files = async () => [...(await api(server.base, '/diff?branch=b')).diff.matchAll(/^diff --git a\/(\S+)/gm)].map(m => m[1])
+    // a was rebased, b not yet
+    expect(await files()).toEqual(['b.txt', 'shared.txt'])
+    // b stops on a conflict: the worktree holds the half-rebased b
+    repo.rebaseB()
+    expect(await files()).toEqual(['b.txt', 'shared.txt'])
+  } finally {
+    rmSync(repo.dir, { recursive: true, force: true })
+  }
 })

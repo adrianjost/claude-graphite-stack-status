@@ -51,6 +51,8 @@ export type Lane = {
 export type StackRow = {
   branch: string
   parent?: string
+  // Graphite's parent_branch_revision, while it is an ancestor of the branch
+  base?: string
   lane: Lane
   isCurrent: boolean
   isTrunk: boolean

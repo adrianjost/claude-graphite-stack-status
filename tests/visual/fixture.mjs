@@ -141,3 +141,30 @@ export async function api(base, path, body) {
   })
   return response.json()
 }
+
+// main ← a ← b, halfway through a restack: a was rebased onto a newer main, b stops on a conflict.
+// Returns b's old parent commit, the parent revision Graphite still records for b.
+export function restackRepo() {
+  const r = repo('restack')
+  r.write('main.txt', 'main\n')
+  r.write('shared.txt', 'one\n')
+  r.git('add', '-A')
+  r.git('commit', '-q', '-m', 'init')
+  r.git('checkout', '-q', '-b', 'a')
+  r.write('a.txt', 'a\n')
+  r.git('add', '-A')
+  r.git('commit', '-q', '-m', 'A')
+  const aBefore = r.git('rev-parse', 'a')
+  r.git('checkout', '-q', '-b', 'b')
+  r.write('b.txt', 'b\n')
+  r.write('shared.txt', 'b\n')
+  r.git('add', '-A')
+  r.git('commit', '-q', '-m', 'B')
+  r.git('checkout', '-q', 'main')
+  r.write('newer.txt', 'newer\n')
+  r.write('shared.txt', 'main\n')
+  r.git('add', '-A')
+  r.git('commit', '-q', '-m', 'main moves')
+  r.git('rebase', '-q', 'main', 'a')
+  return { dir: r.dir, aBefore, rebaseB: () => { try { r.git('rebase', '-q', '--onto', 'a', aBefore, 'b') } catch {} } }
+}

@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { watch } from 'node:fs'
-import { readFile, realpath } from 'node:fs/promises'
+import { access, readFile, realpath } from 'node:fs/promises'
 import http from 'node:http'
 import { dirname, join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -32,6 +32,11 @@ function git(args) {
       resolve({ ok: !error || error.code === 1, stdout, stderr: String(stderr || error?.message || '') }),
     )
   })
+}
+
+async function rebasing() {
+  const paths = (await git(['rev-parse', '--path-format=absolute', '--git-path', 'rebase-merge', '--git-path', 'rebase-apply'])).stdout.split('\n').filter(Boolean)
+  return (await Promise.all(paths.map(path => access(path).then(() => true, () => false)))).some(Boolean)
 }
 
 const IMAGE_TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' }
@@ -106,10 +111,11 @@ async function diffFor(query) {
   const parent = query.get('compare') === 'trunk' ? state.trunk : row.parent
   if (!parent) return { error: `${row.branch} has no parent branch.` }
   const ws = query.get('ws') === '1' ? [] : ['-w']
-  const base = (await git(['merge-base', parent, row.branch])).stdout.trim()
+  const base = (await git(['merge-base', query.get('compare') === 'trunk' ? parent : (row.base ?? parent), row.branch])).stdout.trim()
   if (!base) return { error: `${row.branch} and ${parent} share no history.` }
   const head = (await git(['rev-parse', row.branch])).stdout.trim()
-  const isCurrent = row.branch === state.current
+  // mid-rebase the worktree holds whichever commit git is replaying, not this branch
+  const isCurrent = row.branch === state.current && !(await rebasing())
   const status = isCurrent ? (await git(['status', '--porcelain'])).stdout : ''
   const dirty = status.trim().length > 0
   const requested = query.get('uncommitted')
