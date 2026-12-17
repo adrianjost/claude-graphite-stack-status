@@ -289,6 +289,25 @@ test.describe('buttons that ask Claude', () => {
     await expect(submit).toBeDisabled()
   })
 
+  test('after Claude got the submit, the button says so until the branch has a PR', async ({ page }) => {
+    await open(page, { branch: 'adrian/parents-questions' })
+    const submit = page.locator('[data-act="submit-branch"]')
+    await submit.click()
+    await expect.poll(async () => (await actions()).length).toBe(1)
+    const [action] = await actions()
+    await api(server.base, '/actions', { ids: [action.id], results: { [action.id]: { ok: true } } })
+    await expect(submit).toHaveText('Claude is on it…')
+    await api(server.base, '/state', { ...stateOf('graphite'), updatedAt: Date.now() })
+    await page.waitForTimeout(1500)
+    await expect(submit).toHaveText('Claude is on it…')
+    await expect(submit).toBeDisabled()
+    const state = stateOf('graphite')
+    const gate = state.rows.find(r => r.branch === 'adrian/parents-gate')
+    state.rows.find(r => r.branch === 'adrian/parents-questions').pr = { ...gate.pr, number: 31999, title: 'Ask the questions' }
+    await api(server.base, '/state', { ...state, updatedAt: Date.now() + 1 })
+    await expect(page.locator('[data-act="submit-branch"]')).toHaveCount(0)
+  })
+
   test('ready and draft buttons keep showing they are queued while the page updates', async ({ page }) => {
     await open(page)
     const ready = page.locator('[data-act="pr-ready"]')

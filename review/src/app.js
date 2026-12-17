@@ -2091,17 +2091,28 @@ async function askClaude(button, type) {
   const branch = selected
   setBusy(key, type === 'restack-branch' ? 'Restacking…' : 'Asking Claude…')
   const result = await runAction({ type, branch }).catch(() => null)
-  setBusy(
-    key,
-    !result?.ok
-      ? (result?.message ?? 'Claude Code did not answer')
-      : result.data?.started
-        ? 'Restack started ✓'
-        : result.data?.queued
-          ? 'Queued for Claude ✓'
-          : 'Sent to Claude ✓',
-  )
-  setTimeout(() => setBusy(key), 5000)
+  if (!result?.ok) {
+    setBusy(key, result?.message ?? 'Claude Code did not answer')
+    setTimeout(() => setBusy(key), 5000)
+    return
+  }
+  setBusy(key, result.data?.started ? 'Restacking…' : result.data?.queued ? 'Queued for Claude…' : 'Claude is on it…')
+  // the label stays until the branch changes (a PR, a push, a commit, a restack)
+  waiting.set(key, { branch, fp: rowFingerprint(branch) })
+  setTimeout(() => waiting.delete(key) && setBusy(key), 10 * 60_000)
+}
+
+const waiting = new Map()
+function rowFingerprint(branch) {
+  const row = state.rows.find(r => r.branch === branch)
+  return JSON.stringify([row?.pr?.number, row?.push, row?.dirty, row?.needsRestack])
+}
+function clearFinished() {
+  for (const [key, { branch, fp }] of waiting) {
+    if (rowFingerprint(branch) === fp) continue
+    waiting.delete(key)
+    busy.delete(key)
+  }
 }
 
 async function setReady(button) {
@@ -3280,6 +3291,7 @@ async function poll() {
       const restarted = next.version < state.version
       const threadsWere = JSON.stringify(selectedRow()?.pr?.threads)
       state = { ...next, rows: next.rows ?? [] }
+      clearFinished()
       if (!state.rows.some(r => r.branch === selected && !r.isTrunk)) {
         const fallback = state.rows.find(r => r.isCurrent && !r.isTrunk) ?? stackRows()[0]
         selected = ''
