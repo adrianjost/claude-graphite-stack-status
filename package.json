@@ -9,7 +9,7 @@
     "test:update": "node scripts/test.mjs --update-snapshots"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.65.2",
     "diff": "9.0.0",
     "dompurify": "3.5.1",
     "esbuild": "0.28.2",
