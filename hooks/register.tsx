@@ -2295,11 +2295,12 @@ function laneSvg(lane: Lane, columns: number, branch: string, color?: string, is
   }
 }
 
-function pillSvg(label: { name: string; color: string }) {
+function pillSvg(label: { name: string; color: string }, minWidth = 0) {
   const pill = pillParts(label.name, `#${label.color}`, labelInk(label.color), 0, 0)
+  const width = Math.max(pill.width, minWidth)
   return {
-    source: `<svg xmlns="http://www.w3.org/2000/svg" width="${pill.width}" height="18" viewBox="0 0 ${pill.width} 18">${pill.body}</svg>`,
-    width: pill.width,
+    source: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="18" viewBox="0 0 ${width} 18">${pill.body}</svg>`,
+    width,
     height: 18,
   }
 }
@@ -2701,11 +2702,10 @@ export const register: Register = (on, options) => {
                           flexDirection="column"
                           paddingX={1}
                         >
-                          <Text dimColor>{pr.labels.length} labels</Text>
-                          {pr.labels.map(label => {
-                            const badge = pillSvg(label)
+                          {pr.labels.map((label, _, all) => {
+                            const badge = pillSvg(label, Math.max(...all.map(l => pillSvg(l).width)))
                             return (
-                              <Box flexDirection="row" alignItems="center" gap={1}>
+                              <Box key={label.name} flexDirection="row" alignItems="flex-start" gap={1}>
                                 <Svg source={badge.source} alt={label.name} width={badge.width} height={badge.height} />
                                 {label.description && <Text dimColor>{label.description}</Text>}
                               </Box>
