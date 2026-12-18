@@ -2549,12 +2549,23 @@ body.conversations-view #commits-section {
   display: none;
 }
 
+/* one line of preview: line breaks become spaces, a suggestion shows as its heading */
 .comment.thread.folded .comment-body {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 1;
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--muted);
+}
+
+.comment.thread.folded .comment-body :is(.suggestion, .suggestion-head) {
+  display: inline;
+  border: 0;
+  padding: 0;
+  background: none;
+}
+
+.comment.thread.folded .comment-body .suggestion table {
+  display: none;
 }
 
 .commit[data-commit],

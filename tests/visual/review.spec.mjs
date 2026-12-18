@@ -427,6 +427,32 @@ test.describe('conversations', () => {
     await expect(waiting).toHaveCount(before)
   })
 
+  test('a folded comment shows one line of its text, even with several lines or a suggestion', async ({ page }) => {
+    await open(page)
+    const at = Date.parse('2026-01-01T02:00:00Z')
+    const code = 'export const isOpen = (age: number) => age >= 16 && age < 120'
+    await page.evaluate(
+      ({ at, code }) => localStorage.setItem('sent:adrian/parents-gate', JSON.stringify([
+        { id: 11, path: 'src/gate.ts', side: 'new', line: 1, code, text: 'more concurrency please, it takes way too long....\nAlso: can we ask Temporal less often?', sentAt: at },
+        { id: 12, path: 'src/gate.ts', side: 'new', line: 1, code, text: '```suggestion\nexport const isOpen = (age: number) => age >= 18\n```', sentAt: at + 1 },
+      ])),
+      { at, code },
+    )
+    await page.reload()
+    const threads = page.locator('#diff section.file[data-file="src/gate.ts"] .comment.thread')
+    await expect(threads).toHaveCount(2)
+    for (const i of [0, 1]) {
+      const thread = threads.nth(i)
+      await thread.locator('[data-act="fold-conversation"]').click()
+      await expect(thread).toHaveClass(/folded/)
+      const body = thread.locator('.comment-body')
+      const [height, line] = await body.evaluate(el => [el.getBoundingClientRect().height, parseFloat(getComputedStyle(el).lineHeight) + parseFloat(getComputedStyle(el).paddingTop) + parseFloat(getComputedStyle(el).paddingBottom)])
+      expect(height).toBeLessThanOrEqual(line + 1)
+    }
+    await expect(threads.nth(0)).toHaveScreenshot('folded-comment.png')
+    await expect(threads.nth(1)).toHaveScreenshot('folded-suggestion.png')
+  })
+
   test('an overall review comment and Claude’s answer show in their own box, apart from description comments, and Conversations jumps there', async ({ page }) => {
     await open(page)
     const at = Date.parse('2026-01-01T02:00:00Z')
