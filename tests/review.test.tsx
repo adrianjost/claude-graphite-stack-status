@@ -87,6 +87,18 @@ describe('page actions', () => {
     expect(rec.calls.some(c => c.includes('body=@albert sorry for the ping'))).toBe(true)
     expect(threads()[0]!.comments.map(c => c.body)).toEqual(['Could this be simpler? (1)', '@albert sorry for the ping'])
   })
+  test('your own GitHub comment can be edited, others’ not', async ($, on) => {
+    const { act, last, rec } = await open($, on, REVIEW_STACK())
+    const threads = () => last().rows.find(r => r.branch === 'adrian/parents-gate')!.pr!.threads as { id: string; comments: { id: string; body: string; canEdit: boolean }[] }[]
+    expect(threads()[0]!.comments[0]!.canEdit).toBe(false)
+    await act({ type: 'thread-reply', threadId: threads()[0]!.id, body: 'Sure, will do' })
+    const mine = threads()[0]!.comments[1]!
+    expect(mine.canEdit).toBe(true)
+    expect(await act({ type: 'thread-comment-edit', threadId: threads()[0]!.id, commentId: mine.id, body: 'Done in the next commit' })).toMatchObject({ ok: true })
+    expect(rec.calls.some(c => c.some(a => a.includes('updatePullRequestReviewComment')) && c.includes(`id=${mine.id}`))).toBe(true)
+    expect(threads()[0]!.comments.map(c => c.body)).toEqual(['Could this be simpler? (1)', 'Done in the next commit'])
+  })
+
   test('push hands Claude a push prompt for that branch', async ($, on) => {
     const { act, eng } = await open($, on, REVIEW_STACK())
     expect(await act({ type: 'push-branch', branch: 'adrian/shared-story-intro' })).toMatchObject({ ok: true })

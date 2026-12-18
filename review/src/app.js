@@ -597,6 +597,8 @@ function applyReplies() {
 const threadList = () => selectedRow()?.pr?.threads ?? []
 const openResolved = new Set()
 const threadErrors = new Map()
+// your own GitHub comments being edited: comment id → text
+const editingComments = new Map()
 let renderedThreads = new Set()
 const threadLine = t => t.line ?? t.originalLine ?? 1
 const isPlaced = t => !t.file && !t.outdated && !!t.line
@@ -617,11 +619,17 @@ function threadCard(thread) {
         : `<button class="btn invisible" data-thread-act="add" ${id} title="Add this thread to the pending review">Add to review</button>`) +
       `<button class="btn invisible" data-thread-act="fix" ${id} title="Send just this thread to Claude to fix and resolve now">Fix now</button>` +
       (thread.canToggle ? `<button class="btn invisible" data-thread-act="resolve" ${id}>Resolve</button>` : '')
+  const editButton = c =>
+    c.canEdit && c.id && !editingComments.has(c.id) ? `<button class="btn invisible" data-thread-act="edit-comment" ${id} data-comment="${esc(c.id)}" title="Edit your comment on GitHub">Edit</button>` : ''
   const replies = thread.comments.map((c, i) => ({
     at: Date.parse(c.createdAt),
     html: `<div class="gh-comment">${
-      i ? `<div class="gh-reply-head">${avatar({ avatarUrl: c.avatar })}<strong>${esc(c.author)}</strong><span>${esc(timeAgo(Date.parse(c.createdAt)))}</span></div>` : ''
-    }<div class="markdown">${suggestionsHtml(cleanHtml(c.bodyHtml), thread.path)}</div></div>`,
+      i ? `<div class="gh-reply-head">${avatar({ avatarUrl: c.avatar })}<strong>${esc(c.author)}</strong><span>${esc(timeAgo(Date.parse(c.createdAt)))}</span><span class="spacer"></span>${editButton(c)}</div>` : ''
+    }${
+      editingComments.has(c.id)
+        ? `<div class="composer gh-edit"><textarea data-edit-comment="${esc(c.id)}">${esc(editingComments.get(c.id))}</textarea><div class="actions"><span class="muted hint">Esc to cancel</span><button class="btn" data-thread-act="cancel-edit" ${id} data-comment="${esc(c.id)}">Cancel</button><button class="btn primary" data-thread-act="save-edit" ${id} data-comment="${esc(c.id)}">Update on GitHub${SAVE_KEY}</button></div></div>`
+        : `<div class="markdown">${suggestionsHtml(cleanHtml(c.bodyHtml), thread.path)}</div>`
+    }</div>`,
   }))
   // the opening comment stays first; the rest in the order they were written
   const history = [replies[0], ...[...replies.slice(1), ...localNotes(thread)].sort((a, b) => (a.at || 0) - (b.at || 0))]
@@ -633,7 +641,7 @@ function threadCard(thread) {
       thread.outdated ? '<span class="badge">Outdated</span>' : ''
     }${thread.resolved ? '<span class="badge sent">Resolved</span>' : ''}${!thread.resolved && wasSent && !inReview ? '<span class="badge sent">Sent to Claude</span>' : ''}${answered ? answerBadge(answered) : ''}${
       inReview ? '<span class="badge pending">In review</span>' : ''
-    }<span>${esc(timeAgo(Date.parse(first?.createdAt)))}</span><span>on ${rangeLabel({ kind: thread.file ? 'file' : undefined, start: thread.start, line: threadLine(thread) })}</span><span class="spacer"></span><span class="head-actions">${buttons}</span></div>
+    }<span>${esc(timeAgo(Date.parse(first?.createdAt)))}</span><span>on ${rangeLabel({ kind: thread.file ? 'file' : undefined, start: thread.start, line: threadLine(thread) })}</span><span class="spacer"></span><span class="head-actions">${editButton(first ?? {})}${buttons}</span></div>
     ${shown ? `<div class="gh-thread">${history}</div>` : ''}
     ${answered ? answerBlock(answered) : ''}
     ${noteBox(thread, inReview)}
@@ -2006,6 +2014,21 @@ async function resolveThread(thread, button) {
   refreshThread(thread)
 }
 
+async function saveCommentEdit(thread, commentId, button) {
+  const body = editingComments.get(commentId)?.trim()
+  if (!body) return
+  button.disabled = true
+  button.textContent = 'Updating…'
+  threadErrors.delete(thread.id)
+  const result = await runAction({ type: 'thread-comment-edit', threadId: thread.id, commentId, body }).catch(() => null)
+  if (result?.ok) {
+    const index = thread.comments.findIndex(c => c.id === commentId)
+    if (index >= 0 && result.data?.comment) thread.comments[index] = result.data.comment
+    editingComments.delete(commentId)
+  } else threadErrors.set(thread.id, result ? (result.message ?? 'GitHub refused the change') : 'Claude Code did not answer')
+  refreshThread(thread)
+}
+
 async function replyOnGitHub(thread, button, body) {
   if (!body) return
   button.disabled = true
@@ -2058,6 +2081,20 @@ function threadAct(button) {
     refreshThread(thread)
   }
   if (act === 'resolve') resolveThread(thread, button)
+  const commentId = button.dataset.comment
+  if (act === 'edit-comment') {
+    editingComments.set(commentId, thread.comments.find(c => c.id === commentId)?.body ?? '')
+    openResolved.add(thread.id)
+    refreshThread(thread)
+    const area = document.querySelector(`textarea[data-edit-comment="${CSS.escape(commentId)}"]`)
+    area?.focus()
+    area?.setSelectionRange(area.value.length, area.value.length)
+  }
+  if (act === 'cancel-edit') {
+    editingComments.delete(commentId)
+    refreshThread(thread)
+  }
+  if (act === 'save-edit') saveCommentEdit(thread, commentId, button)
 }
 
 function insertSuggestion(composer, area) {
@@ -3356,6 +3393,21 @@ document.addEventListener('focusin', event => {
     threadAct({ dataset: { thread: field.dataset.noteField, threadAct: 'add' } })
   }
 })
+
+document.addEventListener('input', event => {
+  const id = event.target.dataset?.editComment
+  if (id) editingComments.set(id, event.target.value)
+})
+
+document.addEventListener('keydown', event => {
+  const id = event.target.dataset?.editComment
+  if (!id) return
+  const act = event.key === 'Escape' ? 'cancel-edit' : event.key === 'Enter' && (event.metaKey || event.ctrlKey) ? 'save-edit' : ''
+  if (!act) return
+  event.preventDefault()
+  event.stopPropagation()
+  event.target.closest('.gh-edit').querySelector(`[data-thread-act="${act}"]`)?.click()
+}, true)
 
 document.addEventListener('input', event => {
   const key = event.target.dataset?.replyKey

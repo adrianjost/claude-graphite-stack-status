@@ -427,6 +427,30 @@ test.describe('conversations', () => {
     await expect(waiting).toHaveCount(before)
   })
 
+  test('your own GitHub comment can be edited and updates on GitHub', async ({ page }) => {
+    const state = stateOf('graphite')
+    const thread = state.rows.find(r => r.branch === 'adrian/parents-gate').pr.threads[0]
+    const mine = { id: 'R9', canEdit: true, author: 'adrian', avatar: '', body: 'Sure, will do', bodyHtml: '<p>Sure, will do</p>', createdAt: '2026-01-01T01:00:00Z', url: 'https://github.com/acme/app/pull/1#discussion_rR9' }
+    thread.comments.push(mine)
+    server = await startServer(repos.stack)
+    await api(server.base, '/state', state)
+    await page.goto(`${server.base}/?t=${TOKEN}#branch=adrian/parents-gate`)
+    const card = page.locator(`#diff .comment.gh[data-thread="${thread.id}"]`)
+    await expect(card.locator('[data-thread-act="edit-comment"]')).toHaveCount(1)
+    await card.locator('[data-thread-act="edit-comment"]').click()
+    const field = card.locator('textarea[data-edit-comment="R9"]')
+    await expect(field).toBeFocused()
+    await field.fill('Done in the next commit')
+    await expect(card).toHaveScreenshot('edit-github-comment.png')
+    await page.keyboard.press('ControlOrMeta+Enter')
+    await expect.poll(actions).toEqual([expect.objectContaining({ type: 'thread-comment-edit', threadId: thread.id, commentId: 'R9', body: 'Done in the next commit' })])
+    const [action] = await actions()
+    const comment = { ...mine, body: 'Done in the next commit', bodyHtml: '<p>Done in the next commit</p>' }
+    await api(server.base, '/actions', { ids: [action.id], results: { [action.id]: { ok: true, data: { comment } } } })
+    await expect(card.locator('.gh-comment').last()).toContainText('Done in the next commit')
+    await expect(card.locator('textarea[data-edit-comment]')).toHaveCount(0)
+  })
+
   test('a folded comment shows one line of its text, even with several lines or a suggestion', async ({ page }) => {
     await open(page)
     const at = Date.parse('2026-01-01T02:00:00Z')

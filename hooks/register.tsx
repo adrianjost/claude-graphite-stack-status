@@ -608,7 +608,7 @@ async function loadPrs($: Engine, cwd: string, branches: string[], force: boolea
   return prs
 }
 
-type ThreadComment = { author: string; avatar: string; body: string; bodyHtml: string; createdAt: string; url: string }
+type ThreadComment = { id?: string; canEdit?: boolean; author: string; avatar: string; body: string; bodyHtml: string; createdAt: string; url: string }
 type ReviewThread = {
   id: string
   resolved: boolean
@@ -638,13 +638,26 @@ type GqlThread = {
   diffSide: string
   comments: {
     totalCount: number
-    nodes: { id: string; updatedAt: string; createdAt: string; url: string; body: string; bodyHTML: string; author: { login: string; avatarUrl: string } | null }[]
+    nodes: GqlComment[]
   }
 }
 
+type GqlComment = { id: string; updatedAt: string; createdAt: string; url: string; body: string; bodyHTML: string; viewerCanUpdate?: boolean; author: { login: string; avatarUrl: string } | null }
+const COMMENT_FIELDS = 'id updatedAt createdAt url body bodyHTML viewerCanUpdate author{login avatarUrl(size:40)}'
+const toComment = (c: GqlComment): ThreadComment => ({
+  id: c.id,
+  canEdit: !!c.viewerCanUpdate,
+  author: c.author?.login ?? 'ghost',
+  avatar: c.author?.avatarUrl ?? '',
+  body: c.body,
+  bodyHtml: c.bodyHTML,
+  createdAt: c.createdAt,
+  url: c.url,
+})
+
 const THREAD_FIELDS =
   'reviewThreads(first:100){nodes{id isResolved isOutdated viewerCanResolve viewerCanUnresolve path line startLine originalLine subjectType diffSide ' +
-  'comments(last:50){totalCount nodes{id updatedAt createdAt url body bodyHTML author{login avatarUrl(size:40)}}}}}'
+  `comments(last:50){totalCount nodes{${COMMENT_FIELDS}}}}}`
 const THREAD_CACHE_MS = 7 * 24 * 60 * 60_000
 let threadCache: { key: string; cache: ThreadCache } | undefined
 let syncingThreads = false
@@ -680,14 +693,7 @@ function toThread(t: GqlThread): ReviewThread {
     file: t.subjectType === 'FILE',
     side: t.diffSide === 'LEFT' ? 'old' : 'new',
     key: commentKey(t.comments),
-    comments: t.comments.nodes.map(c => ({
-      author: c.author?.login ?? 'ghost',
-      avatar: c.author?.avatarUrl ?? '',
-      body: c.body,
-      bodyHtml: c.bodyHTML,
-      createdAt: c.createdAt,
-      url: c.url,
-    })),
+    comments: t.comments.nodes.map(toComment),
   }
 }
 
@@ -1164,6 +1170,7 @@ type ThreadResolveAction = { type: 'thread-resolve'; threadId: string; resolve: 
 type BranchPromptAction = { type: 'push-branch' | 'commit-branch'; branch: string }
 type RestackAction = { type: 'restack-branch'; branch: string }
 type ThreadReplyAction = { type: 'thread-reply'; threadId: string; body: string }
+type ThreadCommentEditAction = { type: 'thread-comment-edit'; threadId: string; commentId: string; body: string }
 type PageAction =
   | ReviewAction
   | PrReadyAction
@@ -1176,6 +1183,7 @@ type PageAction =
   | RestackAction
   | ThreadResolveAction
   | ThreadReplyAction
+  | ThreadCommentEditAction
 type ActionResult = { ok: boolean; message?: string; data?: unknown }
 
 const LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/
@@ -1328,16 +1336,37 @@ async function replyToThread($: Engine, action: ThreadReplyAction): Promise<Acti
   const cwd = await $.session.cwd()
   const result = await exec($, cwd, [
     'gh', 'api', 'graphql',
-    '-f', 'query=mutation($id:ID!,$body:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$id,body:$body}){comment{id updatedAt createdAt url body bodyHTML author{login avatarUrl(size:40)}}}}',
+    '-f', `query=mutation($id:ID!,$body:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$id,body:$body}){comment{${COMMENT_FIELDS}}}}`,
     '-f', `id=${found.thread.id}`,
     '-f', `body=${action.body}`,
   ])
   if (result.exitCode !== 0) return { ok: false, message: (result.stderr || result.stdout).trim().split('\n')[0] }
-  const c = (JSON.parse(result.stdout) as { data?: { addPullRequestReviewThreadReply?: { comment?: GqlThread['comments']['nodes'][number] } } }).data?.addPullRequestReviewThreadReply?.comment
+  const c = (JSON.parse(result.stdout) as { data?: { addPullRequestReviewThreadReply?: { comment?: GqlComment } } }).data?.addPullRequestReviewThreadReply?.comment
   if (!c) return { ok: false, message: 'GitHub did not return the reply.' }
-  const comment = { author: c.author?.login ?? 'ghost', avatar: c.author?.avatarUrl ?? '', body: c.body, bodyHtml: c.bodyHTML, createdAt: c.createdAt, url: c.url }
+  const comment = toComment(c)
   found.thread.comments.push(comment)
   found.thread.key = `${Number(found.thread.key.split(':')[0]) + 1}:${c.id}:${c.updatedAt}`
+  await saveThreadChange($, cwd, found)
+  return { ok: true, data: { comment } }
+}
+
+async function editThreadComment($: Engine, action: ThreadCommentEditAction): Promise<ActionResult> {
+  const found = await cachedThread($, action.threadId)
+  const index = found?.thread.comments.findIndex(c => c.id === action.commentId) ?? -1
+  if (!found || index < 0) return { ok: false, message: 'Unknown comment. Wait for the page to refresh.' }
+  if (!action.body.trim()) return { ok: false, message: 'The comment is empty.' }
+  const cwd = await $.session.cwd()
+  const result = await exec($, cwd, [
+    'gh', 'api', 'graphql',
+    '-f', `query=mutation($id:ID!,$body:String!){updatePullRequestReviewComment(input:{pullRequestReviewCommentId:$id,body:$body}){pullRequestReviewComment{${COMMENT_FIELDS}}}}`,
+    '-f', `id=${action.commentId}`,
+    '-f', `body=${action.body}`,
+  ])
+  if (result.exitCode !== 0) return { ok: false, message: (result.stderr || result.stdout).trim().split('\n')[0] }
+  const c = (JSON.parse(result.stdout) as { data?: { updatePullRequestReviewComment?: { pullRequestReviewComment?: GqlComment } } }).data?.updatePullRequestReviewComment?.pullRequestReviewComment
+  if (!c) return { ok: false, message: 'GitHub did not return the comment.' }
+  const comment = toComment(c)
+  found.thread.comments[index] = comment
   await saveThreadChange($, cwd, found)
   return { ok: true, data: { comment } }
 }
@@ -1758,6 +1787,15 @@ async function pollReviewActions($: Engine, port: number) {
       }
       if (!handled.has(action.id) && action.type === 'thread-reply' && typeof action.threadId === 'string' && typeof action.body === 'string') {
         results[action.id] = await replyToThread($, action).catch(error => ({ ok: false, message: String(error) }))
+      }
+      if (
+        !handled.has(action.id) &&
+        action.type === 'thread-comment-edit' &&
+        typeof action.threadId === 'string' &&
+        typeof action.commentId === 'string' &&
+        typeof action.body === 'string'
+      ) {
+        results[action.id] = await editThreadComment($, action).catch(error => ({ ok: false, message: String(error) }))
       }
       if (!handled.has(action.id) && action.type === 'pr-ready' && Number.isInteger(action.number)) {
         const cwd = await $.session.cwd()

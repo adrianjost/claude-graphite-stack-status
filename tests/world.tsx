@@ -121,6 +121,7 @@ function threadNodes(pr?: FakePr) {
           url: `https://github.com/acme/app/pull/${pr!.number}#discussion_r${i}`,
           body: `Could this be simpler? (${i + 1})`,
           bodyHTML: `<p>Could this be simpler? (${i + 1})</p>`,
+          viewerCanUpdate: false,
           author: { login: 'albert', avatarUrl: '' },
         },
       ],
@@ -182,8 +183,14 @@ export function answer(world: World, argv: readonly string[]) {
       const query = rest.find(a => a.startsWith('query='))?.slice(6) ?? ''
       if (query.includes('addPullRequestReviewThreadReply')) {
         const body = rest.find(a => a.startsWith('body='))?.slice(5) ?? ''
-        const comment = { id: 'R1', updatedAt: '2026-01-02T00:00:00Z', createdAt: '2026-01-02T00:00:00Z', url: 'https://github.com/acme/app/pull/1#discussion_rR1', body, bodyHTML: `<p>${body}</p>`, author: { login: 'adrian', avatarUrl: '' } }
+        const comment = { id: 'R1', updatedAt: '2026-01-02T00:00:00Z', createdAt: '2026-01-02T00:00:00Z', url: 'https://github.com/acme/app/pull/1#discussion_rR1', body, bodyHTML: `<p>${body}</p>`, viewerCanUpdate: true, author: { login: 'adrian', avatarUrl: '' } }
         return ok(JSON.stringify({ data: { addPullRequestReviewThreadReply: { comment } } }))
+      }
+      if (query.includes('updatePullRequestReviewComment')) {
+        const id = rest.find(a => a.startsWith('id='))?.slice(3) ?? ''
+        const body = rest.find(a => a.startsWith('body='))?.slice(5) ?? ''
+        const comment = { id, updatedAt: '2026-01-03T00:00:00Z', createdAt: '2026-01-02T00:00:00Z', url: `https://github.com/acme/app/pull/1#discussion_r${id}`, body, bodyHTML: `<p>${body}</p>`, viewerCanUpdate: true, author: { login: 'adrian', avatarUrl: '' } }
+        return ok(JSON.stringify({ data: { updatePullRequestReviewComment: { pullRequestReviewComment: comment } } }))
       }
       return graphql(world, query)
     }
