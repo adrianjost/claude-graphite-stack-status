@@ -1549,7 +1549,8 @@ td.code:not(.empty) {
   border-bottom: 1px solid var(--border-muted);
 }
 
-.person:hover {
+.person:hover,
+.person.active {
   background: var(--selected);
 }
 

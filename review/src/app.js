@@ -1477,6 +1477,7 @@ const branchChip = name =>
   `<span class="chip">${esc(name)}<button class="chip-copy" data-copy="${esc(name)}" title="Copy branch name">${ICONS.copy}</button></span>`
 
 function renderHeader() {
+  const pick = document.activeElement?.closest?.('.version-popover input')?.name
   const row = selectedRow()
   if (!row) {
     $('#header').innerHTML = '<h1>Pick a branch</h1>'
@@ -1550,6 +1551,7 @@ function renderHeader() {
   document.documentElement.style.setProperty('--header-height', `${$('#header').offsetHeight}px`)
   updateIdentity()
   renderDescription()
+  if (pick) document.querySelector(`.version-popover input[name="${pick}"]:checked`)?.focus()
 }
 
 function renderDiff() {
@@ -2733,6 +2735,18 @@ function renderPicker() {
     box.hidden = true
     return
   }
+  renderPickerList(box)
+  markActive()
+}
+
+function markActive() {
+  const rows = [...document.querySelectorAll('#picker [data-person]')]
+  if (picker.active !== undefined) picker.active = Math.max(0, Math.min(picker.active, rows.length - 1))
+  rows.forEach((row, i) => row.classList.toggle('active', i === picker.active))
+  rows[picker.active]?.scrollIntoView({ block: 'nearest' })
+}
+
+function renderPickerList(box) {
   const list = box.querySelector('.picker-list')
   const foot = box.querySelector('.picker-foot')
   if (picker.kind === 'labels') return renderLabelPicker(list, foot)
@@ -2857,6 +2871,7 @@ let searchTimer
 
 function searchPicker(query) {
   picker.query = query
+  picker.active = query ? 0 : undefined
   renderPicker()
   clearTimeout(searchTimer)
   if (!query || !picker.data || picker.kind === 'labels') return
@@ -2951,7 +2966,9 @@ document.addEventListener('click', event => {
     const login = person.dataset.person
     if (picker.selected.has(login)) picker.selected.delete(login)
     else if (picker.kind === 'labels' || picker.selected.size < 15) picker.selected.add(login)
+    picker.active = [...document.querySelectorAll('#picker [data-person]')].indexOf(person)
     renderPicker()
+    $('#picker input').focus()
     return
   }
   const code = t.closest('#diff td.code:not(.empty)')
@@ -3098,7 +3115,8 @@ document.addEventListener('click', event => {
   }
   if (d.act === 'versions') {
     versionsOpen = !versionsOpen
-    return renderHeader()
+    renderHeader()
+    return document.querySelector('.version-popover input:checked')?.focus()
   }
   if (d.act === 'comments') {
     renderCommentViews()
@@ -3283,9 +3301,20 @@ document.addEventListener('change', event => {
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && versionsOpen) {
     versionsOpen = false
-    return renderHeader()
+    renderHeader()
+    return $('[data-act="versions"]')?.focus()
   }
   if (event.target.closest('#picker input')) {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
+    if (step) {
+      event.preventDefault()
+      picker.active = (picker.active ?? -1) + step
+      markActive()
+    }
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      $('#picker .person.active')?.click()
+    }
     if (event.key === 'Escape') closePicker()
     return
   }

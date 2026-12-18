@@ -624,6 +624,48 @@ test.describe('label picker', () => {
   })
 })
 
+test.describe('keyboard', () => {
+  test('labels can be picked with the arrow keys, Enter and Escape', async ({ page }) => {
+    server = await startServer(repos.stack)
+    await api(server.base, '/state', stateOf('graphite'))
+    await page.goto(`${server.base}/?t=${TOKEN}#branch=adrian%2Fparents-gate`)
+    await page.locator('[data-act="labels"]').first().click()
+    await expect.poll(actions).toEqual([expect.objectContaining({ type: 'labels-load' })])
+    const [load] = await actions()
+    const labels = [
+      { name: 'needs-qa', color: 'fbca04', description: 'Check on staging' },
+      { name: 'size/m', color: 'fef2c0', description: '' },
+      { name: 'size/s', color: 'fef2c0', description: '' },
+    ]
+    await api(server.base, '/actions', { ids: [load.id], results: { [load.id]: { ok: true, data: labels } } })
+    await expect(page.locator('#picker [data-person]')).toHaveCount(3)
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('ArrowDown')
+    await expect(page.locator('#picker .person.active')).toHaveAttribute('data-person', 'size/m')
+    await page.keyboard.press('Enter')
+    await expect(page.locator('#picker [data-person="size/m"]')).toHaveClass(/selected/)
+    await page.keyboard.type('size/s')
+    await expect(page.locator('#picker .person.active')).toHaveAttribute('data-person', 'size/s')
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Escape')
+    await expect.poll(actions).toEqual([expect.objectContaining({ type: 'labels-set', add: ['size/m', 'size/s'], remove: [] })])
+  })
+
+  test('the version menu opens on its selection and keeps focus while arrowing through it', async ({ page }) => {
+    await open(page, { repo: 'versions', branch: 'adrian/shared-story-intro' })
+    await expect(page.locator('#versions .commit')).toHaveCount(3)
+    await page.locator('[data-act="versions"]').focus()
+    await page.keyboard.press('Enter')
+    await expect(page.locator('[data-version-pick="from"][value="0"]')).toBeFocused()
+    await page.keyboard.press('ArrowDown')
+    await expect(page.locator('[data-act="versions"]')).toHaveText(/v1 → v3/)
+    await expect(page.locator('[data-version-pick="from"][value="1"]')).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.version-popover')).toHaveCount(0)
+    await expect(page.locator('[data-act="versions"]')).toBeFocused()
+  })
+})
+
 test.describe('reviewing', () => {
   test('comment fields grow with their text up to half the window', async ({ page }) => {
     await open(page)
