@@ -428,7 +428,7 @@ function pendingMsg(comment, index, extra = '') {
 function composerBox(composer) {
   const reply = !!composer.replyTo
   return `<div class="composer" data-box="${esc(boxKey(composer))}">
-    <textarea placeholder="${reply ? 'Reply to Claude…' : `Leave a comment for Claude on ${rangeLabel(composer)}…`}">${esc(composer.text ?? '')}</textarea>
+    <div class="editor"><pre class="mirror" aria-hidden="true">${mirrorHtml(composer.text ?? '', composer.path)}</pre><textarea placeholder="${reply ? 'Reply to Claude…' : `Leave a comment for Claude on ${rangeLabel(composer)}…`}">${esc(composer.text ?? '')}</textarea></div>
     <div class="actions">${composer.side === 'new' && !reply && !isFile(composer) ? '<button class="btn invisible" data-act="suggest" title="Suggest a replacement for the selected lines">± Suggest change</button>' : ''}<span class="muted hint">Esc to cancel</span>
       <button class="btn" data-act="cancel">Cancel</button>
       <button class="btn" data-act="send-now" title="Send just this comment to Claude now, without the rest of the review">Send to Claude now${SEND_KEY}</button>
@@ -2067,8 +2067,75 @@ function insertSuggestion(composer, area) {
   area.setRangeText(block, area.selectionStart, area.selectionEnd, 'end')
   area.focus()
   composer.text = area.value
+  updateMirror(area)
   saveDraft()
 }
+
+// a suggestion block's code ends at its closing fence, or at the end of an unfinished block
+const FENCE = /(?<=^|\n)```suggestion\n([\s\S]*?)(?=\n```|$(?![\s\S]))/g
+// the comment text with its suggestion blocks highlighted, drawn behind the transparent textarea
+function mirrorHtml(text, path) {
+  const language = LANGUAGES[path?.split('.').pop()?.toLowerCase() ?? '']
+  let html = ''
+  let at = 0
+  for (const match of text.matchAll(FENCE)) {
+    const codeStart = match.index + '```suggestion\n'.length
+    html += esc(text.slice(at, codeStart)) + highlight(match[1].split('\n'), language).join('\n')
+    at = codeStart + match[1].length
+  }
+  // a trailing newline needs a character after it to take up its line
+  return html + esc(text.slice(at)) + ' '
+}
+
+function updateMirror(area) {
+  const mirror = area.previousElementSibling
+  if (!mirror?.classList.contains('mirror')) return
+  mirror.innerHTML = mirrorHtml(area.value, composerFor(area)?.path)
+  mirror.scrollTop = area.scrollTop
+}
+
+// the suggestion block around the caret: Tab indents in it, elsewhere Tab moves focus
+function suggestionAt(area) {
+  for (const match of area.value.matchAll(FENCE)) {
+    const start = match.index + '```suggestion\n'.length
+    if (area.selectionStart >= start && area.selectionEnd <= start + match[1].length) return match[1]
+  }
+}
+
+function indentUnit(code) {
+  if (/^\t/m.test(code)) return '\t'
+  const widths = [...code.matchAll(/^( +)\S/gm)].map(m => m[1].length)
+  return ' '.repeat(widths.length ? Math.min(...widths) : 2)
+}
+
+function indent(area, code, outdent) {
+  const unit = indentUnit(code)
+  const { selectionStart: from, selectionEnd: to, value } = area
+  if (!outdent && from === to) {
+    area.setRangeText(unit, from, to, 'end')
+    return
+  }
+  const lineStart = value.lastIndexOf('\n', from - 1) + 1
+  const lines = value.slice(lineStart, to).split('\n')
+  const changed = lines.map(line => (outdent ? line.replace(new RegExp(`^(\\t| {1,${unit.length}})`), '') : unit + line))
+  const removedFirst = lines[0].length - changed[0].length
+  area.setRangeText(changed.join('\n'), lineStart, to, 'select')
+  if (from === to) area.setSelectionRange(Math.max(lineStart, from - removedFirst), Math.max(lineStart, from - removedFirst))
+}
+
+document.addEventListener('keydown', event => {
+  const area = event.target.closest?.('.composer textarea')
+  if (!area || event.key !== 'Tab' || event.metaKey || event.ctrlKey || event.altKey) return
+  const code = suggestionAt(area)
+  if (code === undefined) return
+  event.preventDefault()
+  indent(area, code, event.shiftKey)
+  area.dispatchEvent(new Event('input', { bubbles: true }))
+})
+
+document.addEventListener('scroll', event => {
+  if (event.target.matches?.('.editor textarea')) event.target.previousElementSibling.scrollTop = event.target.scrollTop
+}, true)
 
 function closeComposer(composer) {
   if (!composer) return
@@ -3236,6 +3303,7 @@ document.addEventListener('input', event => {
     saveDraft()
   } else if (composerFor(area)) {
     composerFor(area).text = area.value
+    updateMirror(area)
     saveDraft()
   }
   if (event.target.closest('#picker input') && picker) searchPicker(event.target.value.trim())

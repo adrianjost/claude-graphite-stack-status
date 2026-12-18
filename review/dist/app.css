@@ -2798,3 +2798,42 @@ body.conversations-view #commits-section {
   background: color-mix(in srgb, var(--del) 15%, transparent);
   border-radius: 3px;
 }
+
+/* a highlighted copy of the text behind a transparent textarea: same box, same wrapping */
+.composer .editor {
+  position: relative;
+  background: var(--bg);
+}
+
+.composer .mirror {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 8px 10px;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  tab-size: 4;
+  overflow: hidden;
+  scrollbar-gutter: stable;
+  pointer-events: none;
+}
+
+.composer .editor textarea {
+  position: relative;
+  font-size: 13px;
+  line-height: 1.5;
+  color: transparent;
+  caret-color: var(--text);
+  background: transparent;
+  overflow-wrap: break-word;
+  tab-size: 4;
+  scrollbar-gutter: stable;
+}
+
+.composer .editor textarea::placeholder {
+  color: var(--muted);
+}

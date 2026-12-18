@@ -679,6 +679,32 @@ test.describe('reviewing', () => {
     }
   })
 
+  test('a suggestion is highlighted while written, and Tab indents inside it only', async ({ page }) => {
+    await open(page)
+    const line = page.locator('#diff section.file[data-file="src/gate.ts"] td.ln[data-side="new"][data-line="1"]')
+    await line.hover()
+    await line.locator('.add-comment').click()
+    const field = page.locator('.composer textarea')
+    await field.fill('Simpler:')
+    await page.locator('.composer [data-act="suggest"]').click()
+    await expect(page.locator('.composer .mirror .hljs-keyword').first()).toHaveText('export')
+    await expect(page.locator('.composer')).toHaveScreenshot('suggestion-composer.png')
+    // the textarea's own text is invisible: the caret only lines up if both wrap the same
+    const box = sel => page.locator(sel).evaluate(el => [el.clientWidth, el.scrollHeight, getComputedStyle(el).paddingLeft, getComputedStyle(el).fontSize])
+    expect(await box('.composer .mirror')).toEqual(await box('.composer textarea'))
+
+    // the caret sits after the block: Tab leaves the field
+    await page.keyboard.press('Tab')
+    await expect(field).not.toBeFocused()
+    await field.focus()
+    await field.evaluate(el => el.setSelectionRange(el.value.indexOf('export'), el.value.indexOf('export')))
+    await page.keyboard.press('Tab')
+    await expect(field).toBeFocused()
+    expect(await field.inputValue()).toContain('```suggestion\n  export const isOpen')
+    await page.keyboard.press('Shift+Tab')
+    expect(await field.inputValue()).toContain('```suggestion\nexport const isOpen')
+  })
+
   test('clicking the same line again keeps the text being written', async ({ page }) => {
     await open(page)
     const line = page.locator('#diff section.file[data-file="src/gate.ts"] td.ln[data-side="new"][data-line="1"]')
