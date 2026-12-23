@@ -540,6 +540,37 @@ test.describe('conversations', () => {
     expect(await status(other)).toBe(404)
   })
 
+  test('a click enlarges a description image after its signed GitHub URL expired', async ({ page }) => {
+    const url = 'https://private-user-images.githubusercontent.com/1/shot.png?jwt=signed'
+    let requests = 0
+    await page.route(url, route =>
+      ++requests === 1
+        ? route.fulfill({ path: 'tests/visual/screenshots/review.spec.mjs/overall-review.png', headers: { 'cache-control': 'max-age=2592000' } })
+        : route.fulfill({ status: 404 }),
+    )
+    await open(page)
+    const state = stateOf('graphite')
+    for (const row of state.rows) if (row.pr) row.pr.bodyHtml = `<p><a href="${url}"><img src="${url}" alt="The new dialog" width="100"></a></p>`
+    await api(server.base, '/state', state)
+    const img = page.locator('#description img')
+    await expect.poll(() => img.evaluate(el => el.naturalWidth)).toBeGreaterThan(100)
+    const large = page.locator('#lightbox img')
+
+    await img.click()
+    await expect(page.getByRole('dialog', { name: 'Enlarged image' })).toBeVisible()
+    await expect(large).toHaveAttribute('alt', 'The new dialog')
+    expect((await large.boundingBox()).width).toBeGreaterThan(100)
+    await page.keyboard.press('Escape')
+    await expect(large).toBeHidden()
+
+    await page.locator('#description a').press('Enter')
+    await expect(large).toBeVisible()
+    await large.click()
+    await expect(large).toBeHidden()
+    expect(requests).toBe(1)
+    expect(page.context().pages()).toHaveLength(1)
+  })
+
   test('conversations fold by hand, stay folded after a reload and open again on news', async ({ page }) => {
     await seed(page)
     await page.locator('[data-view="conversations"]').click()

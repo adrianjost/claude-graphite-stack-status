@@ -54,6 +54,7 @@ The band appears on its own whenever the session's branch belongs to a Graphite 
 
 - The stack graph on the left switches between branches (or press `[` and `]`).
 - For a branch with a PR, the top shows its state, with a button to mark a draft **Ready for review** or **Convert to draft** (through `gh pr ready`), assigned reviewers with their review status (**Edit reviewers** opens a GitHub-style picker with suggestions to request or remove reviewers), and its labels, followed by the PR description (capped, with **Show all**). **Comment on description** adds feedback on the description, quoting any text you selected in it; Claude applies it by editing the PR description.
+- Click an image in a PR description, a GitHub comment or a reply from Claude to enlarge it.
 - Diffs are GitHub-style: split (default) or unified, with syntax highlighting, highlighted changed words and expandable context. Compare against the parent branch or trunk and hide whitespace.
 - On the checked-out branch, switch between all changes, committed only and uncommitted only. In the combined view, uncommitted lines get an orange dot and their files an **Uncommitted** badge.
 - Generated and very large files are left out until you show them. Mark files as viewed; the mark resets when the file changes.
