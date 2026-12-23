@@ -3299,6 +3299,7 @@ document.addEventListener('change', event => {
 })
 
 document.addEventListener('keydown', event => {
+  if ($('#lightbox').open) return
   if (event.key === 'Escape' && versionsOpen) {
     versionsOpen = false
     renderHeader()
@@ -3408,6 +3409,21 @@ document.addEventListener('click', event => {
   const path = block.dataset.changesFile
   if (!closedChanges.delete(path)) closedChanges.add(path)
   syncChanges()
+})
+
+// GitHub signs image URLs in private repos for 5 minutes, so opening one in a tab later is a 404.
+// The page already has the image loaded: enlarging it here needs no new request.
+document.addEventListener('click', event => {
+  const lightbox = $('#lightbox')
+  if (event.target.closest('#lightbox')) return lightbox.close()
+  const link = event.target.closest('a')
+  const img = link?.querySelector('img')
+  if (!img || img.src !== link.href || event.metaKey || event.ctrlKey || event.shiftKey) return
+  event.preventDefault()
+  const large = lightbox.querySelector('img')
+  large.src = img.src
+  large.alt = img.alt
+  lightbox.showModal()
 })
 
 document.addEventListener('focusin', event => {
